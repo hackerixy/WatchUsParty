@@ -42,6 +42,16 @@ export class PartiesService {
       return await this.prisma.$transaction(async tx => {
         const p = await tx.party.findFirst({ where: { OR: [{ id }, { inviteCode: id.toUpperCase() }] }, include: partyInclude });
         if (!p) throw new NotFoundException("Party not found.");
+        const ban = await tx.partyBan.findUnique({ where: { partyId_userId: { partyId: p.id, userId: user.id } } });
+        if (ban) throw new ForbiddenException("You are banned from this party.");
+        const currentMemberIds = p.members.map(member => member.userId);
+        if (currentMemberIds.length) {
+          const block = await tx.userBlock.findFirst({ where: { OR: [
+            { blockerId: user.id, blockedId: { in: currentMemberIds } },
+            { blockerId: { in: currentMemberIds }, blockedId: user.id },
+          ] } });
+          if (block) throw new ForbiddenException("A user in this party has blocked you, or you have blocked a current member.");
+        }
         if (p.visibility === PartyVisibility.PRIVATE && p.inviteCode !== code?.toUpperCase() && p.inviteCode !== id.toUpperCase()) {
           throw new ForbiddenException("A valid invite code is required.");
         }
@@ -71,6 +81,42 @@ export class PartiesService {
     if (!party) throw new NotFoundException("Party not found.");
     if (party.hostId !== user.id) throw new ForbiddenException("Only the host can lock a party.");
     return this.prisma.party.update({ where: { id }, data: { locked }, include: partyInclude }).then(p => this.view(p));
+  }
+  async kick(user: User, partyId: string, targetUserId: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (!(await this.canControl(partyId, user.id))) throw new ForbiddenException("Only the host or an admin can remove members.");
+    if (targetUserId === party.hostId || targetUserId === user.id) throw new BadRequestException("You cannot remove the host or yourself.");
+    const removed = await this.prisma.partyMember.deleteMany({ where: { partyId, userId: targetUserId } });
+    if (!removed.count) throw new NotFoundException("Party member not found.");
+    return { ok: true, members: await this.members(partyId) };
+  }
+  async ban(user: User, partyId: string, targetUserId: string, reason?: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (party.hostId !== user.id) throw new ForbiddenException("Only the host can ban participants.");
+    if (targetUserId === party.hostId || targetUserId === user.id) throw new BadRequestException("You cannot ban yourself or the host.");
+    if (!(await this.prisma.user.findUnique({ where: { id: targetUserId }, select: { id: true } }))) throw new NotFoundException("User not found.");
+    await this.prisma.$transaction([
+      this.prisma.partyBan.upsert({ where: { partyId_userId: { partyId, userId: targetUserId } }, create: { partyId, userId: targetUserId, createdBy: user.id, reason: reason?.trim().slice(0, 300) || null }, update: { createdBy: user.id, reason: reason?.trim().slice(0, 300) || null } }),
+      this.prisma.partyMember.deleteMany({ where: { partyId, userId: targetUserId } }),
+    ]);
+    return { ok: true, members: await this.members(partyId) };
+  }
+  async setMemberRole(user: User, partyId: string, targetUserId: string, role: "ADMIN" | "MEMBER") {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (party.hostId !== user.id) throw new ForbiddenException("Only the host can change member roles.");
+    if (targetUserId === party.hostId) throw new BadRequestException("The host role cannot be changed.");
+    const result = await this.prisma.partyMember.updateMany({ where: { partyId, userId: targetUserId }, data: { role } });
+    if (!result.count) throw new NotFoundException("Party member not found.");
+    return { ok: true, members: await this.members(partyId) };
+  }
+  async report(user: User, partyId: string, targetUserId: string, reason: string) {
+    if (!(await this.isMember(partyId, user.id))) throw new ForbiddenException("Join the party before reporting a participant.");
+    if (targetUserId === user.id || !(await this.isMember(partyId, targetUserId))) throw new BadRequestException("Choose another member of this party to report.");
+    const report = await this.prisma.userReport.create({ data: { reporterId: user.id, reportedUserId: targetUserId, partyId, reason: reason.trim().slice(0, 500) } });
+    return { ok: true, reportId: report.id };
   }
   async setMedia(user: User, partyId: string, url: string, title: string) {
     const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
