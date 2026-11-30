@@ -12,6 +12,7 @@ type User={id:string;username:string};
 type Member={userId:string;username:string;role:string};
 type Party={id:string;name:string;visibility:"PUBLIC"|"PRIVATE";inviteCode?:string;locked:boolean;members:Member[]};
 type ChatMessage={id:string;username:string;message:string;createdAt:string};
+type PartyReaction={userId:string;username:string;emoji:string;createdAt:string};
 type PlaylistChannel={title:string;url:string};
 type PlaybackState={action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE";positionMs:number;playing:boolean;playbackRate:number;revision:number;serverTimestampMs:number};
 
@@ -93,6 +94,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
   const [playlistLoading,setPlaylistLoading]=useState(false);
   const [members,setMembers]=useState<Member[]>(party.members);
   const [messages,setMessages]=useState<ChatMessage[]>([]);
+  const [reactions,setReactions]=useState<PartyReaction[]>([]);
   const [draft,setDraft]=useState("");
   const [playback,setPlayback]=useState<PlaybackState|null>(null);
   const [error,setError]=useState("");
@@ -105,6 +107,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
     socket.on("connect",()=>{socket.emit("party:join",{partyId:party.id});syncClock();});
     const clockTimer=setInterval(syncClock,15000);
     socket.on("party:state",(state:{members:Member[]})=>setMembers(state.members));
+    socket.on("party:reaction",(reaction:PartyReaction)=>setReactions(current=>[...current.slice(-7),reaction]));
     socket.on("chat:history",(history:ChatMessage[])=>setMessages(history.slice(-50)));
     socket.on("chat:message",(message:ChatMessage)=>setMessages(current=>[...current.slice(-49),message]));
     socket.on("media:local",(source:{title:string})=>{setMediaTitle(source.title);setMediaUrl("");setLocalFileRequired(true);setPlayerError("");});
@@ -115,6 +118,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
     return ()=>{clearInterval(clockTimer);socket.disconnect();socketRef.current=null;};
   },[party.id,token,player]);
   useEffect(()=>{if(!playback)return;const timer=setInterval(()=>{const elapsed=playback.playing?Math.max(0,Date.now()-clockOffsetMs.current-playback.serverTimestampMs)/1000:0;const target=playback.positionMs/1000+elapsed*playback.playbackRate;const drift=target-player.currentTime;try{if(Math.abs(drift)>1.25)player.currentTime=target;else if(playback.playing)player.playbackRate=Math.max(0.5,Math.min(2,playback.playbackRate+drift*0.025));else player.playbackRate=playback.playbackRate;}catch{}},2000);return()=>clearInterval(timer);},[playback,player]);
+  function react(emoji:string){socketRef.current?.emit("reaction:send",{partyId:party.id,emoji});}
   function send(){const message=draft.trim();if(!message)return;socketRef.current?.emit("chat:send",{partyId:party.id,message});setDraft("");}
   async function loadM3uPlaylist(){setPlaylistLoading(true);setPlayerError("");try{const value=playlistUrl.trim();const parsed=new URL(value);if(parsed.protocol!=="https:"||["localhost","127.0.0.1","::1"].includes(parsed.hostname.toLowerCase()))throw new Error("Use a public HTTPS playlist URL.");const response=await fetch(parsed.toString());if(!response.ok)throw new Error("Playlist request failed ("+response.status+").");const text=await response.text();if(text.length>5*1024*1024)throw new Error("Playlist is larger than 5 MB.");const lines=text.split(/\r?\n/);const channels:PlaylistChannel[]=[];let title="";for(const raw of lines){const line=raw.trim();if(line.startsWith("#EXTINF")){const comma=line.lastIndexOf(",");title=comma>=0?line.slice(comma+1).trim():"Channel";continue;}if(!line||line.startsWith("#"))continue;try{const stream=new URL(line);const sensitive=[...stream.searchParams.keys()].some(key=>/^(token|auth|key|password|username|api_key|secret)$/i.test(key));if(stream.protocol==="https:"&&!stream.username&&!stream.password&&!sensitive)channels.push({title:title||stream.hostname,url:stream.toString()});}catch{}title="";if(channels.length>=300)break;}if(!channels.length)throw new Error("No shareable public HTTPS channels were found. Credential-bearing URLs are skipped.");setPlaylistChannels(channels);}catch(e){setPlayerError(e instanceof Error?e.message:"Could not load the M3U playlist.");}finally{setPlaylistLoading(false);}}
   function selectChannel(channel:PlaylistChannel){setMediaTitle(channel.title);setMediaUrl(channel.url);setLocalFileRequired(false);socketRef.current?.emit("media:select",{partyId:party.id,url:channel.url,title:channel.title});}
@@ -136,6 +140,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
       
     </View>
     <View style={s.panel}><Text style={s.section}>People here · {members.length}/4</Text>{members.map((m,i)=><Text key={m.username+i} style={s.member}>●  {m.username} <Text style={s.note}>· {m.role.toLowerCase()}</Text></Text>)}</View>
+    <View style={s.panel}><Text style={s.section}>Quick reactions</Text><View style={s.row}>{["❤️","😂","🔥","👏","😮","🎉"].map(emoji=><Pressable key={emoji} style={s.choice} onPress={()=>react(emoji)}><Text style={{fontSize:22}}>{emoji}</Text></Pressable>)}</View><View style={s.row}>{reactions.slice(-5).map((reaction,index)=><Text key={reaction.createdAt+index} style={s.note}>{reaction.emoji} {reaction.username}</Text>)}</View></View>
     <View style={s.panel}><Text style={s.section}>Live chat</Text><ScrollView style={s.chatList} nestedScrollEnabled>
       {messages.map(m=><View key={m.id} style={s.message}><Text style={s.messageUser}>{m.username}</Text><Text style={s.messageText}>{m.message}</Text></View>)}
       {!messages.length&&<Text style={s.note}>Say hello to everyone in the room.</Text>}
