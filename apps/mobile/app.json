@@ -3,10 +3,10 @@
     "name": "WatchUsParty",
     "slug": "watchusparty",
     "scheme": "watchusparty",
-    "version": "0.1.0",
-    "orientation": "default",
+    "version": "0.2.0",
+    "orientation": "default",\n    "plugins": [["expo-secure-store", { "configureAndroidBackup": true }]],
     "userInterfaceStyle": "automatic",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.hackerixy.watchusparty" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.hackerixy.watchusparty", "config": { "usesNonExemptEncryption": false } },
     "android": { "package": "com.hackerixy.watchusparty" }
   }
 }
