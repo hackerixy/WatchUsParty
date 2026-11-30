@@ -2,52 +2,84 @@ import { ConnectedSocket, MessageBody, OnGatewayConnection, SubscribeMessage, We
 import { randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import { AuthService } from "../auth/auth.service";
-import { PartiesService } from "../parties/parties.service";
+import { PartiesService } from "./parties.service";
+import { PrismaService } from "../../database/prisma.service";
 
-type User={id:string;username:string};
-type Playback={partyId:string;revision:number;action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE";mediaId:string;positionMs:number;playing:boolean;playbackRate:number;serverTimestampMs:number;changedBy:string};
-@WebSocketGateway({cors:{origin:process.env.CORS_ORIGIN?.split(",")??["http://localhost:8081"]}})
+type User = { id: string; username: string };
+type Playback = { partyId: string; revision: number; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; mediaId: string; positionMs: number; playing: boolean; playbackRate: number; serverTimestampMs: number; changedBy: string };
+@WebSocketGateway({ cors: { origin: process.env.CORS_ORIGIN?.split(",") ?? ["http://localhost:8081"] } })
 export class WatchPartyGateway implements OnGatewayConnection {
-  @WebSocketServer() server!:Server;
-  private readonly states=new Map<string,Playback>();
-  constructor(private readonly auth:AuthService,private readonly parties:PartiesService){}
-  handleConnection(client:Socket){
-    try{
-      const raw=client.handshake.auth?.token??client.handshake.headers.authorization;
-      const header=typeof raw==="string"&&raw.startsWith("Bearer ")?raw:"Bearer "+String(raw??"");
-      (client.data as {user?:User}).user=this.auth.authenticate(header);
-    }catch{client.disconnect(true);}
+  @WebSocketServer() server!: Server;
+  constructor(private readonly auth: AuthService, private readonly parties: PartiesService, private readonly prisma: PrismaService) {}
+  async handleConnection(client: Socket) {
+    try {
+      const raw = client.handshake.auth?.token ?? client.handshake.headers.authorization;
+      const header = typeof raw === "string" && raw.startsWith("Bearer ") ? raw : "Bearer " + String(raw ?? "");
+      (client.data as { user?: User }).user = await this.auth.authenticate(header);
+    } catch { client.disconnect(true); }
   }
   @SubscribeMessage("party:join")
-  join(@ConnectedSocket() client:Socket,@MessageBody() body:{partyId?:string}){
-    const user=(client.data as {user?:User}).user;
-    const partyId=body?.partyId;
-    if(!user||!partyId||!this.parties.isMember(partyId,user.id)){client.emit("server:error",{code:"FORBIDDEN",message:"Join the party through the API before connecting."});return {ok:false};}
-    void client.join(partyId);
-    client.emit("party:state",{partyId,members:this.parties.members(partyId)});
-    const state=this.states.get(partyId);if(state)client.emit("playback:state",state);
-    return {ok:true};
+  async join(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string }) {
+    const user = (client.data as { user?: User }).user;
+    const partyId = body?.partyId;
+    if (!user || !partyId || !(await this.parties.isMember(partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "Join the party through the API before connecting." });
+      return { ok: false };
+    }
+    await client.join(partyId);
+    client.emit("party:state", { partyId, members: await this.parties.members(partyId) });
+    const state = await this.prisma.playbackState.findUnique({ where: { partyId } });
+    if (state) client.emit("playback:state", this.toPlayback(state));
+    const history = await this.prisma.chatMessage.findMany({ where: { partyId }, include: { user: { select: { username: true } } }, orderBy: { createdAt: "desc" }, take: 50 });
+    client.emit("chat:history", history.reverse().map(m => ({ id: m.id, partyId, userId: m.userId, username: m.user.username, message: m.message, createdAt: m.createdAt.toISOString() })));
+    return { ok: true };
+  }
+  private toPlayback(state: { partyId: string; revision: number; action: string; mediaId: string; positionMs: bigint; playing: boolean; playbackRate: number; serverTimestampMs: bigint; changedBy: string }): Playback {
+    return { ...state, action: state.action as Playback["action"], positionMs: Number(state.positionMs), serverTimestampMs: Number(state.serverTimestampMs) };
   }
   @SubscribeMessage("playback:command")
-  playback(@ConnectedSocket() client:Socket,@MessageBody() body:{partyId:string;action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE";positionMs?:number;playbackRate?:number;mediaId?:string}){
-    const user=(client.data as {user?:User}).user;
-    if(!user||!body?.partyId||!this.parties.canControl(body.partyId,user.id)){client.emit("server:error",{code:"FORBIDDEN",message:"Only the host or an admin can control playback."});return {ok:false};}
-    if(!["PLAY","PAUSE","SEEK","SET_RATE"].includes(body.action)){client.emit("server:error",{code:"INVALID_ACTION",message:"Unsupported playback action."});return {ok:false};}
-    const previous=this.states.get(body.partyId);
-    const position=body.positionMs??previous?.positionMs??0;
-    const rate=body.playbackRate??previous?.playbackRate??1;
-    if(!Number.isFinite(position)||position<0||!Number.isFinite(rate)||rate<0.5||rate>2){client.emit("server:error",{code:"INVALID_PLAYBACK",message:"Invalid position or playback rate."});return {ok:false};}
-    const action=body.action;
-    const state:Playback={partyId:body.partyId,revision:(previous?.revision??0)+1,action,mediaId:body.mediaId??previous?.mediaId??"",positionMs:position,playing:action==="PLAY"?true:action==="PAUSE"?false:previous?.playing??false,playbackRate:rate,serverTimestampMs:Date.now(),changedBy:user.id};
-    this.states.set(body.partyId,state);this.server.to(body.partyId).emit("playback:state",state);return {ok:true,revision:state.revision};
+  async playback(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; positionMs?: number; playbackRate?: number; mediaId?: string }) {
+    const user = (client.data as { user?: User }).user;
+    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.canControl(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can control playback." });
+      return { ok: false };
+    }
+    if (!["PLAY", "PAUSE", "SEEK", "SET_RATE"].includes(body.action)) {
+      client.emit("server:error", { code: "INVALID_ACTION", message: "Unsupported playback action." });
+      return { ok: false };
+    }
+    const previous = await this.prisma.playbackState.findUnique({ where: { partyId: body.partyId } });
+    const position = body.positionMs ?? Number(previous?.positionMs ?? 0);
+    const rate = body.playbackRate ?? previous?.playbackRate ?? 1;
+    if (!Number.isSafeInteger(position) || position < 0 || !Number.isFinite(rate) || rate < 0.5 || rate > 2) {
+      client.emit("server:error", { code: "INVALID_PLAYBACK", message: "Invalid position or playback rate." });
+      return { ok: false };
+    }
+    const action = body.action;
+    const saved = await this.prisma.playbackState.upsert({
+      where: { partyId: body.partyId },
+      create: { partyId: body.partyId, revision: 1, action, mediaId: body.mediaId ?? "", positionMs: BigInt(position), playing: action === "PLAY", playbackRate: rate, serverTimestampMs: BigInt(Date.now()), changedBy: user.id },
+      update: { revision: { increment: 1 }, action, mediaId: body.mediaId ?? previous?.mediaId ?? "", positionMs: BigInt(position), playing: action === "PLAY" ? true : action === "PAUSE" ? false : previous?.playing ?? false, playbackRate: rate, serverTimestampMs: BigInt(Date.now()), changedBy: user.id },
+    });
+    const state = this.toPlayback(saved);
+    this.server.to(body.partyId).emit("playback:state", state);
+    return { ok: true, revision: state.revision };
   }
   @SubscribeMessage("chat:send")
-  chat(@ConnectedSocket() client:Socket,@MessageBody() body:{partyId:string;message:string;clientMessageId?:string}){
-    const user=(client.data as {user?:User}).user;
-    if(!user||!body?.partyId||!this.parties.isMember(body.partyId,user.id)){client.emit("server:error",{code:"FORBIDDEN",message:"You are not a member of this party."});return {ok:false};}
-    const message=typeof body.message==="string"?body.message.trim():"";
-    if(!message||message.length>500){client.emit("server:error",{code:"INVALID_MESSAGE",message:"Chat messages must contain 1–500 characters."});return {ok:false};}
-    const event={id:randomUUID(),partyId:body.partyId,userId:user.id,username:user.username,message,createdAt:new Date().toISOString()};
-    this.server.to(body.partyId).emit("chat:message",event);return {ok:true,id:event.id};
+  async chat(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; message: string }) {
+    const user = (client.data as { user?: User }).user;
+    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.isMember(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "Join the party before sending chat." });
+      return { ok: false };
+    }
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message || message.length > 500) {
+      client.emit("server:error", { code: "INVALID_MESSAGE", message: "Chat messages must contain 1–500 characters." });
+      return { ok: false };
+    }
+    const saved = await this.prisma.chatMessage.create({ data: { partyId: body.partyId, userId: user.id, message }, include: { user: { select: { username: true } } } });
+    const event = { id: saved.id, partyId: saved.partyId, userId: saved.userId, username: saved.user.username, message: saved.message, createdAt: saved.createdAt.toISOString() };
+    this.server.to(body.partyId).emit("chat:message", event);
+    return { ok: true, id: saved.id };
   }
 }
