@@ -114,7 +114,7 @@ function PartyRoom({party,token,userId,onLeave,onShare}:{party:Party;token:strin
     socket.on("connect",()=>{setSocketConnected(true);socket.emit("party:join",{partyId:party.id});syncClock();});
     socket.on("disconnect",()=>setSocketConnected(false));
     const clockTimer=setInterval(syncClock,15000);
-    socket.on("party:state",(state:{members:Member[]})=>setMembers(state.members));
+    socket.on("party:state",(state:{members:Member[];locked?:boolean})=>{setMembers(state.members);if(typeof state.locked==="boolean")setLocked(state.locked);});
     socket.on("party:removed",(event:{message:string})=>{setError(event.message);onLeave();});
     socket.on("party:reaction",(reaction:PartyReaction)=>setReactions(current=>[...current.slice(-7),reaction]));
     socket.on("chat:history",(history:ChatMessage[])=>setMessages(history.slice(-50)));
@@ -127,7 +127,7 @@ function PartyRoom({party,token,userId,onLeave,onShare}:{party:Party;token:strin
     return ()=>{clearInterval(clockTimer);socket.disconnect();socketRef.current=null;};
   },[party.id,token,player]);
   useEffect(()=>{if(!playback)return;const timer=setInterval(()=>{const elapsed=playback.playing?Math.max(0,Date.now()-clockOffsetMs.current-playback.serverTimestampMs)/1000:0;const target=playback.positionMs/1000+elapsed*playback.playbackRate;const drift=target-player.currentTime;try{if(Math.abs(drift)>1.25)player.currentTime=target;else if(playback.playing)player.playbackRate=Math.max(0.5,Math.min(2,playback.playbackRate+drift*0.025));else player.playbackRate=playback.playbackRate;}catch{}},2000);return()=>clearInterval(timer);},[playback,player]);
-  async function toggleLock(){try{const response=await fetch(API_URL+"/parties/"+party.id+"/lock",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({locked:!locked})});if(!response.ok)throw new Error("Could not update room lock.");setLocked(!locked);}catch(e){setError(e instanceof Error?e.message:"Could not update room lock.");}}
+  function toggleLock(){socketRef.current?.emit("party:lock",{partyId:party.id,locked:!locked},(result:{ok:boolean;locked?:boolean})=>{if(result?.ok)setLocked(result.locked===true);else setError("Could not update room lock.");});}
   function kickMember(targetId:string){socketRef.current?.emit("member:kick",{partyId:party.id,userId:targetId});}
   function banMember(targetId:string){Alert.alert("Ban participant","They will be removed and cannot rejoin this party.",[{text:"Cancel",style:"cancel"},{text:"Ban",style:"destructive",onPress:()=>socketRef.current?.emit("member:ban",{partyId:party.id,userId:targetId,reason:"Removed by host"})}]);}
   function changeRole(targetId:string,role:"ADMIN"|"MEMBER"){socketRef.current?.emit("member:role",{partyId:party.id,userId:targetId,role});}
