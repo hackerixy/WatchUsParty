@@ -64,24 +64,10 @@ jobs:
             fs.writeFileSync(process.env.RUNNER_TEMP + "/build-id.txt", id);
           '
           BUILD_ID="$(cat "$RUNNER_TEMP/build-id.txt")"
-          npx eas-cli@latest build:view "$BUILD_ID" --json > "$RUNNER_TEMP/eas-build-view.json"
-          node -e '
-            const fs = require("node:fs");
-            const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build-view.json", "utf8"));
-            const candidates = [
-              data?.artifacts?.applicationArchive?.url,
-              data?.artifacts?.applicationArchiveUrl,
-              data?.artifacts?.applicationArchive?.buildUrl,
-              data?.artifacts?.buildUrl,
-              data?.build?.artifacts?.applicationArchive?.url,
-              data?.build?.artifacts?.applicationArchiveUrl,
-              data?.build?.artifacts?.applicationArchive?.buildUrl
-            ].filter(Boolean);
-            const url = candidates[0];
-            if (!url) throw new Error("No application archive URL in EAS build details: " + JSON.stringify(data));
-            fs.writeFileSync(process.env.RUNNER_TEMP + "/ipa-url.txt", url);
-          '
-          curl --fail --location --retry 3 "$(cat "$RUNNER_TEMP/ipa-url.txt")" --output WatchUsParty.ipa
+          npx eas-cli@latest build:download --build-id "$BUILD_ID" --non-interactive
+          IPA_SOURCE="$(find . -maxdepth 3 -type f -name '*.ipa' -not -path './node_modules/*' -print -quit)"
+          test -n "$IPA_SOURCE" || { echo "::error::EAS completed but no IPA artifact was downloaded."; exit 1; }
+          cp "$IPA_SOURCE" WatchUsParty.ipa
           test -s WatchUsParty.ipa
           echo "EAS_BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
       - name: Upload IPA artifact
