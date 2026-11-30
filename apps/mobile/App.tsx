@@ -22,6 +22,7 @@ export default function App(){
   const [accepted,setAccepted]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [parties,setParties]=useState<Party[]>([]),[partyName,setPartyName]=useState("Movie night"),[visibility,setVisibility]=useState<"PUBLIC"|"PRIVATE">("PRIVATE");
   const [invite,setInvite]=useState(""),[activeParty,setActiveParty]=useState<Party|null>(null);
+  const [pendingLink,setPendingLink]=useState<string|null>(null);
   async function request(path:string,method="GET",body?:unknown,auth=token){
     if(!API_URL)throw new Error("App is not configured: EXPO_PUBLIC_API_URL is missing.");
     const response=await fetch(API_URL+path,{method,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{})},...(body?{body:JSON.stringify(body)}:{})});
