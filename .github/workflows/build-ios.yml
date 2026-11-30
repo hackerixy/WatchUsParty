@@ -52,7 +52,14 @@ jobs:
           npx eas-cli@latest build --platform ios --profile "$PROFILE" --non-interactive --wait --json > "$RUNNER_TEMP/eas-build.json"
           node -e '
             const fs = require("node:fs");
-            const value = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build.json", "utf8"));
+            const raw = fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build.json", "utf8");
+            let value;
+            try { value = JSON.parse(raw); } catch {
+              const start = raw.indexOf("[");
+              const end = raw.lastIndexOf("]");
+              if (start < 0 || end <= start) throw new Error("Could not find EAS JSON build result in CLI output: " + raw);
+              value = JSON.parse(raw.slice(start, end + 1));
+            }
             function findBuildId(value) {
               if (!value || typeof value !== "object") return null;
               if (typeof value.id === "string" && /^[0-9a-f-]{36}$/i.test(value.id)) return value.id;
