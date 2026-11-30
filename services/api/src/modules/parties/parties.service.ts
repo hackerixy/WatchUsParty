@@ -76,11 +76,18 @@ export class PartiesService {
     const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
     if (!party) throw new NotFoundException("Party not found.");
     if (party.hostId !== user.id && !(await this.canControl(partyId, user.id))) throw new ForbiddenException("Only the host or an admin can select media.");
-    await this.prisma.party.update({ where: { id: partyId }, data: { mediaUrl: url, mediaTitle: title.slice(0, 120) } });
+    await this.prisma.party.update({ where: { id: partyId }, data: { mediaKind: "REMOTE", mediaUrl: url, mediaTitle: title.slice(0, 120) } });
+    return { ok: true };
+  }
+  async setLocalMedia(user: User, partyId: string, title: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (party.hostId !== user.id && !(await this.canControl(partyId, user.id))) throw new ForbiddenException("Only the host or an admin can select media.");
+    await this.prisma.party.update({ where: { id: partyId }, data: { mediaKind: "LOCAL", mediaUrl: null, mediaTitle: title.slice(0, 120) } });
     return { ok: true };
   }
   async mediaSource(partyId: string) {
-    return this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaUrl: true, mediaTitle: true } });
+    return this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaKind: true, mediaUrl: true, mediaTitle: true } });
   }
   async isMember(partyId: string, userId: string) {
     return (await this.prisma.partyMember.count({ where: { partyId, userId } })) > 0;
