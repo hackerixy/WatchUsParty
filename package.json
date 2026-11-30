@@ -1,0 +1,13 @@
+{
+  "name": "watchusparty",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "services/*", "packages/*"],
+  "scripts": {
+    "dev:api": "npm --workspace @watchusparty/api run start:dev",
+    "dev:mobile": "npm --workspace @watchusparty/mobile run start",
+    "build:api": "npm --workspace @watchusparty/api run build",
+    "typecheck": "npm --workspaces run typecheck"
+  },
+  "engines": { "node": ">=20" }
+}
