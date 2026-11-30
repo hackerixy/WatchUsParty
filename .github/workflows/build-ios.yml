@@ -116,7 +116,7 @@ jobs:
             const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build-final.json", "utf8"));
             const build = Array.isArray(data) ? data[0] : (data.build || data);
             const url = build?.artifacts?.applicationArchiveUrl;
-            if (!url || !/^https:\\/\\//i.test(url)) throw new Error("EAS build finished but did not return an applicationArchiveUrl: " + JSON.stringify(build?.artifacts));
+            if (!url || !/^https:\/\//i.test(url)) throw new Error("EAS build finished but did not return an applicationArchiveUrl: " + JSON.stringify(build?.artifacts));
             fs.writeFileSync(process.env.RUNNER_TEMP + "/ipa-url.txt", url);
           '
           curl --fail --location --retry 3 "$(cat "$RUNNER_TEMP/ipa-url.txt")" --output WatchUsParty.ipa
