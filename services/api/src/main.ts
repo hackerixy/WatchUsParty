@@ -17,7 +17,7 @@ async function bootstrap() {
   const helmet = (await import("helmet")).default;
   const app = await NestFactory.create(AppModule, { bodyParser: true });
   app.use(helmet());
-  app.set("trust proxy", 1);
+  app.getHttpAdapter().getInstance().set("trust proxy", 1);
   app.enableCors({ origin: (process.env.CORS_ORIGIN ?? "http://localhost:8081").split(",").map(value => value.trim()), credentials: false });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   const port = Number(process.env.API_PORT ?? 3000);
