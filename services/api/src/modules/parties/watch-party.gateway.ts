@@ -68,7 +68,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
   }
   @SubscribeMessage("media:select")
   async selectMedia(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; url: string; title?: string }) {
-    const user = (client.data as { user?: User }).user;
+    const user = await this.currentUser(client);
     if (!this.allowEvent(client, "media:select", 5, 60_000)) { client.emit("server:error", { code: "RATE_LIMITED", message: "Too many media selection attempts." }); return { ok: false }; }
     if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.canControl(body.partyId, user.id))) {
       client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can select media." });
@@ -89,7 +89,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
   }
   @SubscribeMessage("playback:command")
   async playback(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; positionMs?: number; playbackRate?: number; mediaId?: string }) {
-    const user = (client.data as { user?: User }).user;
+    const user = await this.currentUser(client);
     if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.canControl(body.partyId, user.id))) {
       client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can control playback." });
       return { ok: false };
@@ -118,7 +118,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
   }
   @SubscribeMessage("chat:send")
   async chat(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; message: string }) {
-    const user = (client.data as { user?: User }).user;
+    const user = await this.currentUser(client);
     if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.isMember(body.partyId, user.id))) {
       client.emit("server:error", { code: "FORBIDDEN", message: "Join the party before sending chat." });
       return { ok: false };
