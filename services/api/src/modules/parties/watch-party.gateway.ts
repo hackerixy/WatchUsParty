@@ -32,7 +32,8 @@ export class WatchPartyGateway implements OnGatewayConnection {
   playback(@ConnectedSocket() client:Socket,@MessageBody() body:{partyId:string;action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE";positionMs?:number;playbackRate?:number;mediaId?:string}){
     const user=(client.data as {user?:User}).user;
     if(!user||!body?.partyId||!this.parties.canControl(body.partyId,user.id)){client.emit("server:error",{code:"FORBIDDEN",message:"Only the host or an admin can control playback."});return {ok:false};}
-    if(!["PLAY","PAUSE","SEEK","SET_RATE"].includes(body.action)){client.emit("server:error",{code:"INVALID_ACTION",message:"Unsupported playback action."});return {ok:false};}\n    const previous=this.states.get(body.partyId);
+    if(!["PLAY","PAUSE","SEEK","SET_RATE"].includes(body.action)){client.emit("server:error",{code:"INVALID_ACTION",message:"Unsupported playback action."});return {ok:false};}
+    const previous=this.states.get(body.partyId);
     const position=body.positionMs??previous?.positionMs??0;
     const rate=body.playbackRate??previous?.playbackRate??1;
     if(!Number.isFinite(position)||position<0||!Number.isFinite(rate)||rate<0.5||rate>2){client.emit("server:error",{code:"INVALID_PLAYBACK",message:"Invalid position or playback rate."});return {ok:false};}
