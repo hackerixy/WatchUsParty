@@ -5,7 +5,8 @@ type User = { id: string; username: string; passwordHash: string; createdAt: str
 @Injectable()
 export class AuthService {
   private readonly users = new Map<string, User>();
-  private readonly secret = process.env.JWT_SECRET ?? "development-only-change-this-secret-before-deploying";\n  constructor() { if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) throw new Error("JWT_SECRET must be configured in production."); }
+  private readonly secret = process.env.JWT_SECRET ?? "development-only-change-this-secret-before-deploying";
+  constructor() { if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) throw new Error("JWT_SECRET must be configured in production."); }
   private hash(password: string, salt: string) { return scryptSync(password, salt, 64).toString("hex"); }
   private token(user: User) {
     const head = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
