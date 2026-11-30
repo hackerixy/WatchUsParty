@@ -53,8 +53,13 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const value = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build.json", "utf8"));
-            const build = Array.isArray(value) ? value[0] : value;
-            const id = build?.id || build?.build?.id;
+            function findBuildId(value) {
+              if (!value || typeof value !== "object") return null;
+              if (typeof value.id === "string" && /^[0-9a-f-]{36}$/i.test(value.id)) return value.id;
+              for (const child of Object.values(value)) { const found = findBuildId(child); if (found) return found; }
+              return null;
+            }
+            const id = findBuildId(value);
             if (!id) throw new Error("EAS did not return a build ID: " + JSON.stringify(value));
             fs.writeFileSync(process.env.RUNNER_TEMP + "/build-id.txt", id);
           '
@@ -65,9 +70,11 @@ jobs:
             const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build-view.json", "utf8"));
             const candidates = [
               data?.artifacts?.applicationArchive?.url,
+              data?.artifacts?.applicationArchiveUrl,
               data?.artifacts?.applicationArchive?.buildUrl,
               data?.artifacts?.buildUrl,
               data?.build?.artifacts?.applicationArchive?.url,
+              data?.build?.artifacts?.applicationArchiveUrl,
               data?.build?.artifacts?.applicationArchive?.buildUrl
             ].filter(Boolean);
             const url = candidates[0];
