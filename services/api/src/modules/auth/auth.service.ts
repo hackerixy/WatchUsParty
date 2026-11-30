@@ -70,6 +70,11 @@ export class AuthService {
       throw new UnauthorizedException("A valid active bearer token is required.");
     }
   }
+  async deleteAccount(header?: string) {
+    const user = await this.authenticate(header);
+    await this.prisma.user.delete({ where: { id: user.id } });
+    return { ok: true };
+  }
   async logout(header?: string) {
     const user = await this.authenticate(header);
     const token = header!.slice(7);
