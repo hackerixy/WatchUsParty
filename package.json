@@ -9,5 +9,5 @@
     "build:api": "npm --workspace @watchusparty/api run build",
     "typecheck": "npm --workspaces run typecheck"
   },
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=22.13.0" }
 }
