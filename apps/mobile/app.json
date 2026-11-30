@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "WatchUsParty",
+    "slug": "watchusparty",
+    "scheme": "watchusparty",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.hackerixy.watchusparty" },
+    "android": { "package": "com.hackerixy.watchusparty" }
+  }
+}
