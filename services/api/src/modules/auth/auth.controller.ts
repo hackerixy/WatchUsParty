@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Post, Get } from "@nestjs/common";
+import { Body, Controller, Headers, Post, Get, Delete } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { LoginDto, RegisterDto } from "../../common/dto/request.dto";
@@ -11,6 +11,8 @@ export class AuthController {
   @Post("register") register(@Body() body: RegisterDto) { return this.auth.register(body); }
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post("login") login(@Body() body: LoginDto) { return this.auth.login(body); }
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Delete("account") deleteAccount(@Headers("authorization") header: string) { return this.auth.deleteAccount(header); }
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post("logout") logout(@Headers("authorization") header: string) { return this.auth.logout(header); }
 }
