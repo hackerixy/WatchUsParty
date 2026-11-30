@@ -110,10 +110,16 @@ jobs:
             sleep 60
           done
           test "$STATUS" = "FINISHED" || { echo "::error::Timed out waiting for EAS iOS build."; exit 1; }
-          npx eas-cli@latest build:download --build-id "$BUILD_ID" --non-interactive
-          IPA_SOURCE="$(find . -maxdepth 3 -type f -name '*.ipa' -not -path './node_modules/*' -print -quit)"
-          test -n "$IPA_SOURCE" || { echo "::error::EAS completed but no IPA artifact was downloaded."; exit 1; }
-          cp "$IPA_SOURCE" WatchUsParty.ipa
+          npx eas-cli@latest build:view "$BUILD_ID" --json > "$RUNNER_TEMP/eas-build-final.json"
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build-final.json", "utf8"));
+            const build = Array.isArray(data) ? data[0] : (data.build || data);
+            const url = build?.artifacts?.applicationArchiveUrl;
+            if (!url || !/^https:\\/\\//i.test(url)) throw new Error("EAS build finished but did not return an applicationArchiveUrl: " + JSON.stringify(build?.artifacts));
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/ipa-url.txt", url);
+          '
+          curl --fail --location --retry 3 "$(cat "$RUNNER_TEMP/ipa-url.txt")" --output WatchUsParty.ipa
           test -s WatchUsParty.ipa
           echo "EAS_BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
       - name: Upload IPA artifact
