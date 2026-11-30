@@ -48,6 +48,7 @@ model Party {
   hostId      String
   host        User           @relation("PartyHost", fields: [hostId], references: [id], onDelete: Cascade)
   locked      Boolean        @default(false)
+  mediaKind   String         @default("REMOTE")
   mediaUrl    String?
   mediaTitle  String?
   createdAt   DateTime       @default(now())
