@@ -76,6 +76,15 @@ export class WatchPartyGateway implements OnGatewayConnection {
     client.emit("chat:history", history.reverse().map(m => ({ id: m.id, partyId, userId: m.userId, username: m.user.username, message: m.message, createdAt: m.createdAt.toISOString() })));
     return { ok: true };
   }
+  private async resetPlayback(partyId: string, userId: string) {
+    const now = BigInt(Date.now());
+    const saved = await this.prisma.playbackState.upsert({
+      where: { partyId },
+      create: { partyId, revision: 1, action: "PAUSE", mediaId: "", positionMs: BigInt(0), playing: false, playbackRate: 1, serverTimestampMs: now, changedBy: userId },
+      update: { revision: { increment: 1 }, action: "PAUSE", mediaId: "", positionMs: BigInt(0), playing: false, playbackRate: 1, serverTimestampMs: now, changedBy: userId },
+    });
+    this.server.to(partyId).emit("playback:state", this.toPlayback(saved));
+  }
   private toPlayback(state: { partyId: string; revision: number; action: string; mediaId: string; positionMs: bigint; playing: boolean; playbackRate: number; serverTimestampMs: bigint; changedBy: string }): Playback {
     return { ...state, action: state.action as Playback["action"], positionMs: Number(state.positionMs), serverTimestampMs: Number(state.serverTimestampMs) };
   }
@@ -93,6 +102,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
       if (url.protocol !== "https:" || url.username || url.password || !url.hostname || isBlockedMediaHost(url.hostname) || credentialParams) throw new Error();
       const title = (body.title ?? "Shared stream").slice(0, 120);
       await this.parties.setMedia(user, body.partyId, url.toString(), title);
+      await this.resetPlayback(body.partyId, user.id);
       const event = { partyId: body.partyId, url: url.toString(), title, selectedBy: user.id };
       this.server.to(body.partyId).emit("media:source", event);
       return { ok: true };
@@ -111,6 +121,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
     if (!title) { client.emit("server:error", { code: "INVALID_MEDIA", message: "A local media title is required." }); return { ok: false }; }
     await this.parties.setLocalMedia(user, body.partyId, title);
+    await this.resetPlayback(body.partyId, user.id);
     client.to(body.partyId).emit("media:local", { partyId: body.partyId, title });
     return { ok: true };
   }
