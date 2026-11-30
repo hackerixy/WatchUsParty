@@ -1,5 +1,6 @@
 import { ConnectedSocket, MessageBody, OnGatewayConnection, SubscribeMessage, WebSocketGateway, WebSocketServer } from "@nestjs/websockets";
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import type { Server, Socket } from "socket.io";
 import { AuthService } from "../auth/auth.service";
 import { PartiesService } from "./parties.service";
@@ -7,6 +8,17 @@ import { PrismaService } from "../../database/prisma.service";
 
 type User = { id: string; username: string };
 type SocketData = { user?: User; authHeader?: string; limits?: Record<string, number[]> };
+function isBlockedMediaHost(hostname: string) {
+  const host = hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+  const version = isIP(host);
+  if (version === 4) {
+    const [a, b] = host.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (version === 6) return host === "::" || host === "::1" || /^f[cd]/i.test(host) || /^fe[89ab]/i.test(host) || /^::ffff:/i.test(host);
+  return false;
+}
 type Playback = { partyId: string; revision: number; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; mediaId: string; positionMs: number; playing: boolean; playbackRate: number; serverTimestampMs: number; changedBy: string };
 @WebSocketGateway({ cors: { origin: process.env.CORS_ORIGIN?.split(",") ?? ["http://localhost:8081"] } })
 export class WatchPartyGateway implements OnGatewayConnection {
@@ -77,7 +89,8 @@ export class WatchPartyGateway implements OnGatewayConnection {
     }
     try {
       const url = new URL(body.url);
-      if (url.protocol !== "https:" || url.username || url.password || !url.hostname || ["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase())) throw new Error();
+      const credentialParams = [...url.searchParams.keys()].some(key => /^(token|auth|key|password|username|api_key|secret)$/i.test(key));
+      if (url.protocol !== "https:" || url.username || url.password || !url.hostname || isBlockedMediaHost(url.hostname) || credentialParams) throw new Error();
       const title = (body.title ?? "Shared stream").slice(0, 120);
       await this.parties.setMedia(user, body.partyId, url.toString(), title);
       const event = { partyId: body.partyId, url: url.toString(), title, selectedBy: user.id };
