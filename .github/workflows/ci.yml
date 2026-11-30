@@ -10,13 +10,13 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22.13.0
       - name: Install workspace dependencies
         run: npm install
-      - name: Build API
+      - name: Audit production dependencies\n        run: npm audit --omit=dev --audit-level=high\n      - name: Build API
         run: npm run build:api
       - name: Typecheck API
         run: npm --workspace @watchusparty/api run typecheck
