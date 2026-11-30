@@ -1,51 +1,80 @@
 import { Injectable, UnauthorizedException, ConflictException, BadRequestException } from "@nestjs/common";
-import { createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { PrismaService } from "../../database/prisma.service";
 
-type User = { id: string; username: string; passwordHash: string; createdAt: string };
+type AuthUser = { id: string; username: string };
 @Injectable()
 export class AuthService {
-  private readonly users = new Map<string, User>();
   private readonly secret = process.env.JWT_SECRET ?? "development-only-change-this-secret-before-deploying";
-  constructor() { if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) throw new Error("JWT_SECRET must be configured in production."); }
-  private hash(password: string, salt: string) { return scryptSync(password, salt, 64).toString("hex"); }
-  private token(user: User) {
-    const head = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
-    const body = Buffer.from(JSON.stringify({ sub: user.id, username: user.username, exp: Math.floor(Date.now()/1000)+60*60*24*7 })).toString("base64url");
-    const input = head+"."+body;
-    return input+"."+createHmac("sha256", this.secret).update(input).digest("base64url");
+  constructor(private readonly prisma: PrismaService) {
+    if (process.env.NODE_ENV === "production" && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+      throw new Error("A JWT_SECRET of at least 32 characters must be configured in production.");
+    }
   }
-  register(input: { username?: string; password?: string; acceptedTerms?: boolean }) {
+  private hash(password: string, salt: string) {
+    return scryptSync(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex");
+  }
+  private async issue(user: AuthUser) {
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await this.prisma.session.create({ data: { id, userId: user.id, expiresAt } });
+    const head = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+    const body = Buffer.from(JSON.stringify({ sub: user.id, username: user.username, jti: id, exp: Math.floor(expiresAt.getTime() / 1000) })).toString("base64url");
+    const input = head + "." + body;
+    const token = input + "." + createHmac("sha256", this.secret).update(input).digest("base64url");
+    return { accessToken: token, user };
+  }
+  async register(input: { username?: string; password?: string; acceptedTerms?: boolean }) {
     const username = input.username?.trim().toLowerCase();
     const password = input.password ?? "";
     if (!username || !/^[a-z0-9_]{3,20}$/.test(username)) throw new BadRequestException("Username must be 3–20 characters: letters, numbers, underscore.");
     if (password.length < 10 || password.length > 128) throw new BadRequestException("Password must be 10–128 characters.");
     if (input.acceptedTerms !== true) throw new BadRequestException("You must accept the Terms and Privacy Policy.");
-    if (this.users.has(username)) throw new ConflictException("Username is already taken.");
     const salt = randomBytes(16).toString("hex");
-    const user: User = { id: randomUUID(), username, passwordHash: salt+":"+this.hash(password,salt), createdAt: new Date().toISOString() };
-    this.users.set(username,user);
-    return { accessToken: this.token(user), user: { id:user.id, username:user.username } };
+    try {
+      const created = await this.prisma.user.create({
+        data: { username, passwordHash: salt + ":" + this.hash(password, salt), acceptedTermsAt: new Date() },
+        select: { id: true, username: true },
+      });
+      return this.issue(created);
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+        throw new ConflictException("Username is already taken.");
+      }
+      throw error;
+    }
   }
-  login(input: { username?: string; password?: string }) {
-    const user = this.users.get((input.username ?? "").trim().toLowerCase());
+  async login(input: { username?: string; password?: string }) {
+    const user = await this.prisma.user.findUnique({ where: { username: (input.username ?? "").trim().toLowerCase() } });
     if (!user || !input.password) throw new UnauthorizedException("Invalid username or password.");
     const [salt, expected] = user.passwordHash.split(":");
-    const actual = Buffer.from(this.hash(input.password,salt),"hex");
-    const stored = Buffer.from(expected,"hex");
-    if (actual.length !== stored.length || !timingSafeEqual(actual,stored)) throw new UnauthorizedException("Invalid username or password.");
-    return { accessToken:this.token(user), user:{id:user.id,username:user.username} };
+    const actual = Buffer.from(this.hash(input.password, salt), "hex");
+    const stored = Buffer.from(expected, "hex");
+    if (actual.length !== stored.length || !timingSafeEqual(actual, stored)) throw new UnauthorizedException("Invalid username or password.");
+    return this.issue({ id: user.id, username: user.username });
   }
-  authenticate(header?: string) {
+  async authenticate(header?: string): Promise<AuthUser> {
     try {
       if (!header?.startsWith("Bearer ")) throw new Error();
-      const token=header.slice(7), parts=token.split(".");
-      if(parts.length!==3) throw new Error();
-      const expected=createHmac("sha256",this.secret).update(parts[0]+"."+parts[1]).digest();
-      const supplied=Buffer.from(parts[2],"base64url");
-      if(expected.length!==supplied.length || !timingSafeEqual(expected,supplied)) throw new Error();
-      const payload=JSON.parse(Buffer.from(parts[1],"base64url").toString());
-      if(payload.exp < Date.now()/1000) throw new Error();
-      return {id:String(payload.sub),username:String(payload.username)};
-    } catch { throw new UnauthorizedException("A valid bearer token is required."); }
+      const parts = header.slice(7).split(".");
+      if (parts.length !== 3) throw new Error();
+      const expected = createHmac("sha256", this.secret).update(parts[0] + "." + parts[1]).digest();
+      const supplied = Buffer.from(parts[2], "base64url");
+      if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) throw new Error();
+      const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString()) as { sub: string; username: string; jti: string; exp: number };
+      if (!payload.sub || !payload.jti || payload.exp < Date.now() / 1000) throw new Error();
+      const session = await this.prisma.session.findUnique({ where: { id: payload.jti }, include: { user: { select: { id: true, username: true } } } });
+      if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now() || session.userId !== payload.sub) throw new Error();
+      return session.user;
+    } catch {
+      throw new UnauthorizedException("A valid active bearer token is required.");
+    }
+  }
+  async logout(header?: string) {
+    const user = await this.authenticate(header);
+    const token = header!.slice(7);
+    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()) as { jti: string };
+    await this.prisma.session.updateMany({ where: { id: payload.jti, userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    return { ok: true };
   }
 }
