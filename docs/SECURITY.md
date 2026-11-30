@@ -2,6 +2,7 @@
 
 ## Implemented in the current MVP
 - Passwords are salted and hashed with Node.js scrypt; plaintext passwords are not stored.
+- Users can delete their own account; related sessions, parties, memberships, and messages cascade through database relations.
 - HMAC-SHA256 bearer tokens expire after seven days and are backed by revocable PostgreSQL sessions.
 - Production startup requires a strong `JWT_SECRET`, `DATABASE_URL`, and explicit `CORS_ORIGIN`.
 - Private parties require invite codes; socket commands require an authenticated, joined member.
