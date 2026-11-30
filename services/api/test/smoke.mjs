@@ -67,12 +67,17 @@ try {
   assert.equal(publicRooms.status, 200);
   assert.equal(publicRooms.data.some(room => room.id === party.id), false);
 
+  const deletion = await request("/auth/account", "DELETE", outsider.accessToken);
+  assert.equal(deletion.status, 200);
+  const deletedLogin = await request("/auth/login", "POST", undefined, { username: prefix + "outsider", password: "Safe-CI-Password-123" });
+  assert.equal(deletedLogin.status, 401);
+
   const logout = await request("/auth/logout", "POST", host.accessToken);
   assert.equal(logout.status, 201);
   const revoked = await request("/auth/me", "GET", host.accessToken);
   assert.equal(revoked.status, 401);
 
-  console.log("API smoke tests passed: registration, sessions, private invite, 4-member cap, lock, public listing, logout revocation.");
+  console.log("API smoke tests passed: registration, sessions, private invite, 4-member cap, lock, public listing, logout revocation, and account deletion.");
 } finally {
   server.kill("SIGTERM");
   await delay(300);
