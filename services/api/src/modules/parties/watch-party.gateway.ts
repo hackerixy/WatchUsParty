@@ -154,6 +154,21 @@ export class WatchPartyGateway implements OnGatewayConnection {
     this.server.to(body.partyId).emit("playback:state", state);
     return { ok: true, revision: state.revision };
   }
+  @SubscribeMessage("reaction:send")
+  async reaction(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; emoji: string }) {
+    const user = await this.currentUser(client);
+    const allowed = ["❤️", "😂", "🔥", "👏", "😮", "🎉"];
+    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.isMember(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "Join the party before reacting." });
+      return { ok: false };
+    }
+    if (!this.allowEvent(client, "reaction:send", 8, 10_000) || !allowed.includes(body.emoji)) {
+      client.emit("server:error", { code: "INVALID_REACTION", message: "Reaction is invalid or being sent too quickly." });
+      return { ok: false };
+    }
+    this.server.to(body.partyId).emit("party:reaction", { partyId: body.partyId, userId: user.id, username: user.username, emoji: body.emoji, createdAt: new Date().toISOString() });
+    return { ok: true };
+  }
   @SubscribeMessage("chat:send")
   async chat(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; message: string }) {
     const user = await this.currentUser(client);
