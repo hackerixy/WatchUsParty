@@ -1,0 +1,21 @@
+# API preview
+
+Base URL defaults to `http://localhost:3000`. Set `EXPO_PUBLIC_API_URL` in the mobile build and `JWT_SECRET` on the API server. The development fallback secret must never be used in production.
+
+## Authentication
+- `POST /auth/register` — JSON: `{ "username": "name", "password": "at-least-10-chars", "acceptedTerms": true }`
+- `POST /auth/login` — JSON: `{ "username": "name", "password": "..." }`
+- Successful responses include `accessToken` and a minimal user object.
+
+Usernames are normalized to lowercase and limited to 3–20 ASCII letters, digits, and underscores. Passwords are hashed with scrypt and a random salt. Tokens currently expire after seven days.
+
+## Parties
+Authenticated endpoints require `Authorization: Bearer <token>`.
+- `GET /parties/public`
+- `POST /parties` — JSON: `{ "name": "Movie night", "visibility": "PRIVATE" }`
+- `POST /parties/:id/join` — JSON: `{ "inviteCode": "..." }`; the path parameter accepts a party ID or private invite code.
+- `DELETE /parties/:id/leave`
+- `POST /parties/:id/lock` — JSON: `{ "locked": true }`
+
+## Prototype limitations
+This is an in-memory MVP implementation, not a production backend. Accounts, tokens, parties, and memberships are not persisted; multiple API instances do not share state; refresh/revocation, rate limits, transactional capacity enforcement, robust validation, audit logs, chat, Socket.IO authorization, and playback synchronization are not implemented. Do not expose this API publicly or use real user data until these controls are implemented and tested.
