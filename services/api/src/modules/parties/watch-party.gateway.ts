@@ -30,6 +30,8 @@ export class WatchPartyGateway implements OnGatewayConnection {
     client.emit("party:state", { partyId, members: await this.parties.members(partyId) });
     const state = await this.prisma.playbackState.findUnique({ where: { partyId } });
     if (state) client.emit("playback:state", this.toPlayback(state));
+    const media = await this.parties.mediaSource(partyId);
+    if (media?.mediaUrl) client.emit("media:source", { partyId, url: media.mediaUrl, title: media.mediaTitle ?? "Shared stream" });
     const history = await this.prisma.chatMessage.findMany({ where: { partyId }, include: { user: { select: { username: true } } }, orderBy: { createdAt: "desc" }, take: 50 });
     client.emit("chat:history", history.reverse().map(m => ({ id: m.id, partyId, userId: m.userId, username: m.user.username, message: m.message, createdAt: m.createdAt.toISOString() })));
     return { ok: true };
@@ -47,7 +49,9 @@ export class WatchPartyGateway implements OnGatewayConnection {
     try {
       const url = new URL(body.url);
       if (url.protocol !== "https:" || url.username || url.password || !url.hostname || ["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase())) throw new Error();
-      const event = { partyId: body.partyId, url: url.toString(), title: (body.title ?? "Shared stream").slice(0, 120), selectedBy: user.id };
+      const title = (body.title ?? "Shared stream").slice(0, 120);
+      await this.parties.setMedia(user, body.partyId, url.toString(), title);
+      const event = { partyId: body.partyId, url: url.toString(), title, selectedBy: user.id };
       this.server.to(body.partyId).emit("media:source", event);
       return { ok: true };
     } catch {
