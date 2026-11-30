@@ -7,7 +7,8 @@
     "build": "prisma generate && nest build",
     "typecheck": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "start:prod": "node dist/main.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
@@ -19,7 +20,11 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.1",
-    "@prisma/client": "^6.19.0"
+    "@prisma/client": "^6.19.0",
+    "@nestjs/throttler": "^6.4.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "helmet": "^8.1.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
