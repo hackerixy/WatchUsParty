@@ -14,7 +14,8 @@
 ## Stage 2 — party lifecycle
 - [x] Public/private rooms, invite codes, host lock, join/leave, and four-person transactional capacity.
 - [x] Persistent party/member records and mobile lobby/discovery UI.
-- [ ] Admin delegation, deep links, host transfer, reconnect presence, kick/ban, reports, blocks, and moderation audit history.
+- [x] Admin delegation, kick/ban, participant reports, user blocks, and socket member removal.
+- [ ] Deep links, host transfer, persistent moderation audit history, and reconnect presence.
 
 ## Stage 3 — synchronized playback
 - [x] Native AVPlayer/Media3 playback via Expo Video for direct HTTPS MP4/HLS sources.
@@ -26,7 +27,8 @@
 
 ## Stage 4 — social
 - [x] Persistent chat history, authenticated room chat, and mobile chat UI.
-- [ ] Reactions, moderation, reports/blocks, message deletion, and notification controls.
+- [x] Reactions, participant reporting, and user blocks.
+- [ ] Message deletion, notification controls, and moderation review dashboard.
 
 ## Stage 5 — operations and release
 - [x] PostgreSQL schema and migrations, Docker API stack, health probes, API smoke-test workflow, and EAS iOS build profiles.
