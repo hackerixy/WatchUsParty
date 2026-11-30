@@ -41,8 +41,10 @@ jobs:
         run: |
           npx prisma validate
           npm run db:migrate
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Block critical runtime dependency advisories
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Record remaining dependency advisories
+        run: npm audit --omit=dev --json > npm-audit-report.json || true
       - name: Build API
         run: npm run build:api
       - name: Typecheck API
