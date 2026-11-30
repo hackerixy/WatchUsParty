@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, Share } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import * as DocumentPicker from "expo-document-picker";
 import { io } from "socket.io-client";
@@ -36,14 +36,17 @@ export default function App(){
     try{const result=await request("/auth/"+mode,"POST",{username,password,...(mode==="register"?{acceptedTerms:accepted}:{})},null);await SecureStore.setItemAsync("watchusparty.token",result.accessToken);setToken(result.accessToken);setUser(result.user);setPassword("");}
     catch(e){setError(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false);}
   }
+  async function shareParty(p:Party){const link=`watchusparty://party/${p.id}${p.inviteCode?`?inviteCode=${encodeURIComponent(p.inviteCode)}`:""}`;await Share.share({message:`Join my WatchUsParty room "${p.name}": ${link}`});}
   async function createParty(){
-    try{const p=await request("/parties","POST",{name:partyName,visibility});setActiveParty(p);if(p.visibility==="PRIVATE")Alert.alert("Party created","Share this invite code: "+p.inviteCode);refresh();}
+    try{const p=await request("/parties","POST",{name:partyName,visibility});setActiveParty(p);if(p.visibility==="PRIVATE")Alert.alert("Party created","Invite code: "+p.inviteCode,[{text:"Share invite",onPress:()=>{void shareParty(p);}},{text:"Later",style:"cancel"}]);refresh();}
     catch(e){setError(e instanceof Error?e.message:"Could not create party");}
   }
   async function joinParty(id:string,code?:string){
     try{const p=await request("/parties/"+id+"/join","POST",{inviteCode:code});setActiveParty(p);setInvite("");}
     catch(e){setError(e instanceof Error?e.message:"Could not join party");}
   }
+  useEffect(()=>{const accept=(url:string|null)=>{if(url&&url.startsWith("watchusparty://party/"))setPendingLink(url);};void Linking.getInitialURL().then(accept);const sub=Linking.addEventListener("url",event=>accept(event.url));return()=>sub.remove();},[]);
+  useEffect(()=>{if(!token||!pendingLink)return;try{const parsed=new URL(pendingLink);const id=parsed.pathname.replace(/^\\/+/, "");const code=parsed.searchParams.get("inviteCode")??undefined;if(id)void joinParty(id,code);}catch{}setPendingLink(null);},[token,pendingLink]);
   async function leaveParty(partyId:string){
     try{await request("/parties/"+partyId+"/leave","DELETE");}catch(e){setError(e instanceof Error?e.message:"Could not leave party");}
     setActiveParty(null);refresh();
@@ -61,7 +64,7 @@ export default function App(){
       {!!error&&<Text style={s.error}>{error}</Text>}
       <Pressable disabled={busy||(mode==="register"&&!accepted)} onPress={authenticate} style={[s.button,(busy||(mode==="register"&&!accepted))&&s.disabled]}>{busy?<ActivityIndicator color="#fff"/>:<Text style={s.buttonText}>{mode==="login"?"Sign in":"Create account"}</Text>}</Pressable>
       <Pressable onPress={()=>{setMode(mode==="login"?"register":"login");setError("");}}><Text style={s.switch}>{mode==="login"?"New here? Create an account":"Already have an account? Sign in"}</Text></Pressable>
-    </View>:activeParty?<PartyRoom party={activeParty} token={token} userId={user?.id??""} onLeave={()=>leaveParty(activeParty.id)}/>:<View>
+    </View>:activeParty?<PartyRoom party={activeParty} token={token} userId={user?.id??""} onLeave={()=>leaveParty(activeParty.id)} onShare={()=>shareParty(activeParty)}/>:<View>
       <View style={s.row}><View><Text style={s.eyebrow}>YOUR SPACE</Text><Text style={s.title}>Hey{user?.username?" @"+user.username:""}.</Text></View><View style={s.row}><Pressable onPress={deleteAccount}><Text style={s.error}>Delete account</Text></Pressable><Pressable onPress={logout}><Text style={s.switch}>Sign out</Text></Pressable></View></View>
       <View style={s.panel}><Text style={s.section}>Create a party</Text><TextInput value={partyName} onChangeText={setPartyName} placeholder="Party name" placeholderTextColor="#74798D" style={s.input}/>
         <View style={s.row}><Pressable onPress={()=>setVisibility("PRIVATE")} style={[s.choice,visibility==="PRIVATE"&&s.choiceOn]}><Text style={s.choiceText}>Private</Text></Pressable><Pressable onPress={()=>setVisibility("PUBLIC")} style={[s.choice,visibility==="PUBLIC"&&s.choiceOn]}><Text style={s.choiceText}>Public</Text></Pressable></View>
@@ -77,7 +80,7 @@ export default function App(){
   </ScrollView></SafeAreaView>;
 }
 
-function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId:string;onLeave:()=>void}){
+function PartyRoom({party,token,userId,onLeave,onShare}:{party:Party;token:string;userId:string;onLeave:()=>void;onShare:()=>void}){
   const socketRef=useRef<Socket|null>(null);
   const clockOffsetMs=useRef(0);
   const playbackRef=useRef<PlaybackState|null>(null);
@@ -133,7 +136,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
   function command(action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE",positionMs?:number,rate?:number){socketRef.current?.emit("playback:command",{partyId:party.id,action,positionMs:positionMs??Math.max(0,Math.floor(player.currentTime*1000)),playbackRate:rate??player.playbackRate});}
   const clock=currentTime||((playback?.positionMs??0)/1000);
   return <View>
-    <View style={s.row}><View style={{flex:1}}><Text style={s.eyebrow}>PARTY LOBBY</Text><Text style={s.title}>{party.name}</Text></View><Pressable onPress={onLeave}><Text style={s.switch}>Leave</Text></Pressable></View>
+    <View style={s.row}><View style={{flex:1}}><Text style={s.eyebrow}>PARTY LOBBY</Text><Text style={s.title}>{party.name}</Text></View><View style={s.row}><Pressable onPress={onShare}><Text style={s.switch}>Invite</Text></Pressable><Pressable onPress={onLeave}><Text style={s.switch}>Leave</Text></Pressable></View></View>
     <View style={s.panel}><Text style={s.section}>Synchronized player</Text><VideoView player={player} style={s.video} contentFit="contain" nativeControls={false} allowsPictureInPicture fullscreenOptions={{enable:true}}/>
       {members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN"))&&<><TextInput value={mediaTitle} onChangeText={setMediaTitle} placeholder="Media title (optional)" placeholderTextColor="#74798D" style={s.input}/><TextInput value={mediaUrl} onChangeText={setMediaUrl} placeholder="Public HTTPS MP4 / HLS URL" placeholderTextColor="#74798D" autoCapitalize="none" autoCorrect={false} style={s.input}/><Pressable style={s.button} onPress={loadMedia}><Text style={s.buttonText}>Load and share stream</Text></Pressable><TextInput value={playlistUrl} onChangeText={setPlaylistUrl} placeholder="Authorized M3U playlist HTTPS URL" placeholderTextColor="#74798D" autoCapitalize="none" autoCorrect={false} style={s.input}/><Pressable style={s.choice} onPress={loadM3uPlaylist} disabled={playlistLoading}><Text style={s.choiceText}>{playlistLoading?"Loading playlist…":"Load M3U playlist"}</Text></Pressable>{playlistChannels.map((channel,index)=><Pressable key={channel.url+index} style={s.party} onPress={()=>selectChannel(channel)}><Text style={s.partyTitle}>{channel.title}</Text></Pressable>)}<Pressable style={s.choice} onPress={pickLocalVideo}><Text style={s.choiceText}>Choose local video & share</Text></Pressable></>}
       {localFileRequired&&<View><Text style={s.note}>The host selected a local file. Choose the same video from your own device to watch in sync.</Text><Pressable style={s.button} onPress={pickLocalVideo}><Text style={s.buttonText}>Choose matching local video</Text></Pressable></View>}
