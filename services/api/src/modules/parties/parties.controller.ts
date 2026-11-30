@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, Param, Post, Delete } from "@nestjs/com
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "../auth/auth.service";
 import { PartiesService } from "./parties.service";
-import { CreatePartyDto, JoinPartyDto, LockPartyDto } from "../../common/dto/request.dto";
+import { CreatePartyDto, JoinPartyDto, LockPartyDto, ReportUserDto } from "../../common/dto/request.dto";
 
 @Controller("parties")
 export class PartiesController {
@@ -15,6 +15,10 @@ export class PartiesController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post(":id/join") async join(@Headers("authorization") header: string, @Param("id") id: string, @Body() body: JoinPartyDto) {
     return this.parties.join(await this.auth.authenticate(header), id, body.inviteCode);
+  }
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post(":id/report") async report(@Headers("authorization") header: string, @Param("id") id: string, @Body() body: ReportUserDto) {
+    return this.parties.report(await this.auth.authenticate(header), id, body.reportedUserId, body.reason);
   }
   @Delete(":id/leave") async leave(@Headers("authorization") header: string, @Param("id") id: string) {
     return this.parties.leave(await this.auth.authenticate(header), id);
