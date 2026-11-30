@@ -5,9 +5,10 @@ import { AuthService } from "./auth/auth.service";
 import { PartiesController } from "./parties/parties.controller";
 import { PartiesService } from "./parties/parties.service";
 import { WatchPartyGateway } from "./parties/watch-party.gateway";
+import { PrismaService } from "../database/prisma.service";
 
 @Module({
   controllers: [HealthController, AuthController, PartiesController],
-  providers: [AuthService, PartiesService, WatchPartyGateway],
+  providers: [PrismaService, AuthService, PartiesService, WatchPartyGateway],
 })
 export class AppModule {}
