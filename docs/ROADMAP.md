@@ -9,19 +9,21 @@
 - [x] Authenticated self-service account deletion with cascading related-data deletion.
 - [x] SecureStore token storage and mobile sign-in/register UI.
 - [x] DTO validation, Helmet, production secret checks, and HTTP rate limiting.
-- [ ] Email verification/recovery, refresh-token rotation, profile management, self-service account deletion, and security review.
+- [ ] Email verification/recovery, refresh-token rotation, profile management, and security review.
 
 ## Stage 2 — party lifecycle
 - [x] Public/private rooms, invite codes, host lock, join/leave, and four-person transactional capacity.
 - [x] Persistent party/member records and mobile lobby/discovery UI.
 - [x] Admin delegation, kick/ban, participant reports, user blocks, and socket member removal.
-- [ ] Deep links, host transfer, persistent moderation audit history, and reconnect presence.
+- [x] Custom-scheme invite deep links and room invite sharing.
+- [ ] Host transfer, persistent moderation audit history, and richer reconnect presence.
 
 ## Stage 3 — synchronized playback
 - [x] Native AVPlayer/Media3 playback via Expo Video for direct HTTPS MP4/HLS sources.
 - [x] Authenticated Socket.IO clock ping, room membership, host/admin media selection, and revisioned playback relay.
 - [x] Persisted selected source and playback state, clock-offset estimation, seek, playback speed, and bounded drift correction.
-- [ ] Audio/subtitle track selection UI, buffering/recovery states, quality controls, source validation matrix, and device/network synchronization tests.
+- [x] Audio/subtitle track selection UI, buffering status, socket reconnect/rejoin, and drift correction.
+- [ ] Quality controls, source validation matrix, and device/network synchronization tests.
 - [x] Basic authorized HTTPS M3U playlist parsing and local per-device file selection.
 - [ ] Xtream integration, Stremio-style addon adapters, lawful OTT deep-link/second-screen integrations, and optional host streaming of local media.
 
