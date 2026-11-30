@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PartyVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum PartyRole {
+  HOST
+  ADMIN
+  MEMBER
+}
+
+model User {
+  id             String        @id @default(uuid())
+  username       String        @unique @db.VarChar(20)
+  passwordHash   String
+  acceptedTermsAt DateTime
+  createdAt      DateTime      @default(now())
+  memberships    PartyMember[]
+  hostedParties  Party[]       @relation("PartyHost")
+  chatMessages   ChatMessage[]
+}
+
+model Party {
+  id          String         @id @default(uuid())
+  name        String         @db.VarChar(60)
+  visibility  PartyVisibility
+  inviteCode  String?        @unique @db.VarChar(16)
+  hostId      String
+  host        User           @relation("PartyHost", fields: [hostId], references: [id], onDelete: Cascade)
+  locked      Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  members     PartyMember[]
+  messages    ChatMessage[]
+  playback    PlaybackState?
+  @@index([visibility, createdAt])
+}
+
+model PartyMember {
+  partyId   String
+  userId    String
+  role      PartyRole @default(MEMBER)
+  joinedAt  DateTime  @default(now())
+  party     Party     @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([partyId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  partyId   String
+  userId    String
+  message   String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+  party     Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([partyId, createdAt])
+}
+
+model PlaybackState {
+  partyId          String   @id
+  revision         Int      @default(0)
+  action           String
+  mediaId          String   @default("")
+  positionMs       BigInt   @default(0)
+  playing          Boolean  @default(false)
+  playbackRate     Float    @default(1)
+  serverTimestampMs BigInt
+  changedBy        String
+  party            Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+}
