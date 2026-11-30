@@ -70,6 +70,18 @@ export class AuthService {
       throw new UnauthorizedException("A valid active bearer token is required.");
     }
   }
+  async blockUser(header: string, blockedUserId: string) {
+    const user = await this.authenticate(header);
+    if (blockedUserId === user.id) throw new BadRequestException("You cannot block yourself.");
+    if (!(await this.prisma.user.findUnique({ where: { id: blockedUserId }, select: { id: true } }))) throw new BadRequestException("User not found.");
+    await this.prisma.userBlock.upsert({ where: { blockerId_blockedId: { blockerId: user.id, blockedId: blockedUserId } }, create: { blockerId: user.id, blockedId: blockedUserId }, update: {} });
+    return { ok: true };
+  }
+  async unblockUser(header: string, blockedUserId: string) {
+    const user = await this.authenticate(header);
+    await this.prisma.userBlock.deleteMany({ where: { blockerId: user.id, blockedId: blockedUserId } });
+    return { ok: true };
+  }
   async deleteAccount(header?: string) {
     const user = await this.authenticate(header);
     await this.prisma.user.delete({ where: { id: user.id } });
