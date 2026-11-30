@@ -23,4 +23,4 @@ jobs:
       - name: Typecheck mobile
         run: npm --workspace @watchusparty/mobile run typecheck
       - name: Check Expo dependency compatibility
-        run: npx expo install --check --workspace apps/mobile
+        run: cd apps/mobile && npx expo install --check
