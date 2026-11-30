@@ -1,0 +1,2 @@
+ALTER TABLE "Party" ADD COLUMN "mediaUrl" TEXT;
+ALTER TABLE "Party" ADD COLUMN "mediaTitle" TEXT;
