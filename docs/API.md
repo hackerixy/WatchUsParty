@@ -11,6 +11,9 @@ Default local API: `http://localhost:3000`. Mobile builds must set `EXPO_PUBLIC_
 - `POST /auth/login` — `{ "username": "name", "password": "..." }`
 - `GET /auth/me` — requires bearer token.
 - `POST /auth/logout` — revokes the current server-side session.
+- `POST /auth/blocks` — `{ "blockedUserId": "..." }`.
+- `DELETE /auth/blocks/:userId` — remove a block.
+- `DELETE /auth/account` — permanently delete the authenticated account and cascading data.
 
 Usernames are lowercase and limited to 3–20 letters, digits, and underscores. Passwords are 10–128 characters and are hashed with scrypt and a random salt. Access tokens expire after seven days and are backed by revocable database sessions. Auth endpoints have tighter rate limits; the API also applies a global request limit and DTO validation.
 
