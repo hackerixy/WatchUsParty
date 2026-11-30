@@ -1,18 +1,22 @@
 # Security baseline
 
-## Implemented in the current prototype
+## Implemented in the current MVP
 - Passwords are salted and hashed with Node.js scrypt; plaintext passwords are not stored.
-- Bearer tokens are HMAC-SHA256 signed, expire after seven days, and use a production-only required `JWT_SECRET` check.
-- Private parties require an invite code; socket access requires an authenticated member.
-- Playback commands are restricted to host/admin roles; chat messages are limited to 500 characters.
-- Dependency audit for production dependencies runs in CI.
+- HMAC-SHA256 bearer tokens expire after seven days and are backed by revocable PostgreSQL sessions.
+- Production startup requires a strong `JWT_SECRET`, `DATABASE_URL`, and explicit `CORS_ORIGIN`.
+- Private parties require invite codes; socket commands require an authenticated, joined member.
+- Playback commands and media selection are restricted to host/admin roles.
+- Party capacity is enforced with a serializable PostgreSQL transaction.
+- Request DTO validation, global/route-specific HTTP throttling, Helmet headers, and production dependency audit are enabled.
+- Chat, media selection, playback state, parties, and sessions are persisted in PostgreSQL.
 
 ## Required before public deployment
-- Move users, parties, playback state, and chat to durable storage; enforce room capacity transactionally across instances.
-- Migrate to Argon2id (or another reviewed password-hashing scheme), short-lived access tokens, rotating refresh tokens, token revocation, session/device management, and account recovery.
-- Add DTO/schema validation, brute-force and socket rate limits, request throttling, abuse reporting, blocking, moderation audit logs, and privileged-action history.
-- Add TLS-only deployment, secure headers, secret management, database backups, retention/deletion workflows, monitoring, and an independent security review.
-- Validate all URLs and block private, loopback, link-local, and metadata IP ranges on every redirect before implementing any URL-fetching or addon-proxy service (SSRF protection).
-- Never log passwords, tokens, provider credentials, or private invite codes.
+- Replace the prototype's scrypt configuration with a reviewed password-hashing scheme such as Argon2id; add refresh-token rotation, email verification/recovery, device/session management, and self-service account deletion.
+- Add socket-event rate limits and message flood controls; the HTTP throttler does not cover WebSocket events.
+- Add moderation tools: reports, blocks, kick/ban, role delegation, audit history, abuse response, and retention workflows.
+- Add Redis-backed Socket.IO adapter/presence and load-test multi-instance behavior. Redis is present in local infrastructure but is not yet integrated by the API.
+- Add database backups/restore drills, monitoring, alerting, secret management, TLS termination, and a tested production deployment pipeline.
+- Validate any future server-side URL fetch/proxy against DNS rebinding, redirects, private/loopback/link-local/metadata IP ranges, and content-type/size limits. Current media URLs are played directly by clients and are not fetched by the API.
+- Complete a threat model, dependency review, penetration test, privacy assessment, and legal review before accepting real users.
 
-This project remains an experimental in-memory prototype. It is not safe for real accounts, private user data, or public deployment. The security controls above are not a substitute for a full threat model and penetration test.
+This remains an experimental MVP, not a public production service. The controls above do not replace a security audit or operational readiness review. Never log passwords, tokens, provider credentials, or private invite codes.
