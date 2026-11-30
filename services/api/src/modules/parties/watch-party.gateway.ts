@@ -58,7 +58,8 @@ export class WatchPartyGateway implements OnGatewayConnection {
     const state = await this.prisma.playbackState.findUnique({ where: { partyId } });
     if (state) client.emit("playback:state", this.toPlayback(state));
     const media = await this.parties.mediaSource(partyId);
-    if (media?.mediaUrl) client.emit("media:source", { partyId, url: media.mediaUrl, title: media.mediaTitle ?? "Shared stream" });
+    if (media?.mediaKind === "LOCAL") client.emit("media:local", { partyId, title: media.mediaTitle ?? "Shared local file" });
+    else if (media?.mediaUrl) client.emit("media:source", { partyId, url: media.mediaUrl, title: media.mediaTitle ?? "Shared stream" });
     const history = await this.prisma.chatMessage.findMany({ where: { partyId }, include: { user: { select: { username: true } } }, orderBy: { createdAt: "desc" }, take: 50 });
     client.emit("chat:history", history.reverse().map(m => ({ id: m.id, partyId, userId: m.userId, username: m.user.username, message: m.message, createdAt: m.createdAt.toISOString() })));
     return { ok: true };
@@ -86,6 +87,19 @@ export class WatchPartyGateway implements OnGatewayConnection {
       client.emit("server:error", { code: "INVALID_MEDIA_URL", message: "Use a valid public HTTPS media URL. DRM-protected services and private local files cannot be shared this way." });
       return { ok: false };
     }
+  }
+  @SubscribeMessage("media:select-local")
+  async selectLocalMedia(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; title: string }) {
+    const user = await this.currentUser(client);
+    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.canControl(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can select a local media item." });
+      return { ok: false };
+    }
+    const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
+    if (!title) { client.emit("server:error", { code: "INVALID_MEDIA", message: "A local media title is required." }); return { ok: false }; }
+    await this.parties.setLocalMedia(user, body.partyId, title);
+    client.to(body.partyId).emit("media:local", { partyId: body.partyId, title });
+    return { ok: true };
   }
   @SubscribeMessage("playback:command")
   async playback(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; positionMs?: number; playbackRate?: number; mediaId?: string }) {
