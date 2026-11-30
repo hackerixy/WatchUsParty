@@ -1,38 +1,37 @@
 # Delivery roadmap
 
 ## Stage 0 — repository foundation
-- [x] Monorepo folders, mobile shell, API health endpoint, shared event contracts, local PostgreSQL/Redis compose file, architecture/security notes.
-- [x] Upgrade mobile dependencies to Expo SDK 58 / React Native 0.88 and add API/mobile CI checks.
+- [x] Monorepo, Expo SDK 58 / React Native 0.88, NestJS API, shared contracts, Docker infrastructure, and CI.
 
-## Stage 1 — identity and profiles (prototype started)
-- [x] Username registration/login API with scrypt password hashing and required Terms/Privacy acceptance.
-- [x] Seven-day signed bearer token and mobile SecureStore session storage.
-- [x] Mobile sign-in/register screens and legal-notice links.
-- [ ] Persistent account storage, refresh/revocation, logout on server, account deletion, profile settings, rate limits, email/identity recovery.
-- [ ] Production secret management and security review.
+## Stage 1 — identity
+- [x] Username registration/login with scrypt hashes and required Terms/Privacy acceptance.
+- [x] Seven-day signed access token backed by revocable PostgreSQL sessions.
+- [x] SecureStore token storage and mobile sign-in/register UI.
+- [x] DTO validation, Helmet, production secret checks, and HTTP rate limiting.
+- [ ] Email verification/recovery, refresh-token rotation, profile management, self-service account deletion, and security review.
 
-## Stage 2 — party lifecycle (prototype started)
-- [x] Public/private party creation, invite codes, four-person in-process cap, host lock control, join/leave API.
-- [x] Mobile party creation, public-party discovery, and join UI.
-- [ ] Database transactions for capacity, durable memberships, reconnect recovery, role delegation, deep links, moderation, multi-instance state.
+## Stage 2 — party lifecycle
+- [x] Public/private rooms, invite codes, host lock, join/leave, and four-person transactional capacity.
+- [x] Persistent party/member records and mobile lobby/discovery UI.
+- [ ] Admin delegation, deep links, host transfer, reconnect presence, kick/ban, reports, blocks, and moderation audit history.
 
-## Stage 3 — synchronized player
-- [ ] Native iOS AVPlayer and Android Media3 integration.
-- [x] Authenticated Socket.IO room gateway, host/admin playback command relay, and revisioned in-memory state.
-- [x] Mobile socket integration for room state, chat, and playback relay controls.
-- [ ] Persistent playback state, clock-offset estimation, drift correction, buffering/rejoin state, and native media-player integration.
-- [ ] Seek controls, speed, audio and subtitle selection where supported by the source.
+## Stage 3 — synchronized playback
+- [x] Native AVPlayer/Media3 playback via Expo Video for direct HTTPS MP4/HLS sources.
+- [x] Authenticated Socket.IO clock ping, room membership, host/admin media selection, and revisioned playback relay.
+- [x] Persisted selected source and playback state, clock-offset estimation, seek, playback speed, and bounded drift correction.
+- [ ] Audio/subtitle track selection UI, buffering/recovery states, quality controls, source validation matrix, and device/network synchronization tests.
+- [ ] IPTV M3U/Xtream, Stremio-style addon adapters, lawful OTT deep-link/second-screen integrations, and local-media selection.
 
-## Stage 4 — social and safety
-- [x] Authenticated Socket.IO chat send/relay with 500-character message limit.
-- [x] Mobile live-chat UI and host playback relay controls.
-- [ ] Reactions, mute/kick/ban, report/block, host transfer.
-- [ ] Rate limits, moderation audit trail, abuse handling.
+## Stage 4 — social
+- [x] Persistent chat history, authenticated room chat, and mobile chat UI.
+- [ ] Reactions, moderation, reports/blocks, message deletion, and notification controls.
 
-## Stage 5 — integrations and release
-- [ ] Source adapters reviewed individually for lawful access and security.
-- [ ] Device testing, accessibility, privacy/terms review, observability, backups.
-- [ ] Signed iOS TestFlight build and Android AAB after credentials and release configuration are supplied.
+## Stage 5 — operations and release
+- [x] PostgreSQL schema and migrations, Docker API stack, health probes, API smoke-test workflow, and EAS iOS build profiles.
+- [x] GitHub Actions workflow configured to build and upload a signed iOS IPA when Expo/Apple credentials are configured.
+- [ ] Redis Socket.IO adapter, production deployment, backups, monitoring, retention/deletion jobs, load/security testing.
+- [ ] Signed IPA build and real-device testing; Android APK/AAB build and device testing.
+- [ ] Complete privacy/terms review and publish support/contact details.
 
 ## Validation policy
-A checked item means the source implementation exists, not that it has passed device or production validation. GitHub Actions must pass before a build is considered validated. This repository is still an experimental prototype: the current API stores users and parties in process memory, so a restart loses data and multiple API instances are not supported. Do not use real user data or deploy publicly yet.
+A checked item means source code/configuration exists. It does not mean the feature passed device or production validation. CI must pass and signed builds must be tested on real devices before release. No EAS project ID, Expo token, Apple signing credentials, or deployed API endpoint has been supplied in this repository context, so no signed IPA has been generated.
