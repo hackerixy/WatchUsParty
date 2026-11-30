@@ -135,6 +135,8 @@ function PartyRoom({party,token,userId,onLeave,onShare}:{party:Party;token:strin
   function loadMedia(){const value=mediaUrl.trim();if(!/^https:\/\//i.test(value)){setPlayerError("Enter a public HTTPS MP4 or HLS (.m3u8) URL.");return;}setLocalFileRequired(false);socketRef.current?.emit("media:select",{partyId:party.id,url:value,title:mediaTitle||"Shared stream"});}
   function command(action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE",positionMs?:number,rate?:number){socketRef.current?.emit("playback:command",{partyId:party.id,action,positionMs:positionMs??Math.max(0,Math.floor(player.currentTime*1000)),playbackRate:rate??player.playbackRate});}
   const clock=currentTime||((playback?.positionMs??0)/1000);
+  const isHost=members.some(m=>m.userId===userId&&m.role==="HOST");
+  const canModerate=members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN"));
   return <View>
     <View style={s.row}><View style={{flex:1}}><Text style={s.eyebrow}>PARTY LOBBY</Text><Text style={s.title}>{party.name}</Text></View><View style={s.row}><Pressable onPress={onShare}><Text style={s.switch}>Invite</Text></Pressable><Pressable onPress={onLeave}><Text style={s.switch}>Leave</Text></Pressable></View></View>
     <View style={s.panel}><Text style={s.section}>Synchronized player</Text><VideoView player={player} style={s.video} contentFit="contain" nativeControls={false} allowsPictureInPicture fullscreenOptions={{enable:true}}/>
