@@ -8,7 +8,8 @@
     "typecheck": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "start:prod": "node dist/main.js"
+    "start:prod": "node dist/main.js",
+    "test:smoke": "node test/smoke.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
