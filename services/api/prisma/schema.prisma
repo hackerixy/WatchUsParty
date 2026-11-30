@@ -28,6 +28,11 @@ model User {
   hostedParties  Party[]       @relation("PartyHost")
   chatMessages   ChatMessage[]
   sessions       Session[]
+  bansReceived   PartyBan[]
+  blocksMade     UserBlock[] @relation("UserBlocker")
+  blocksReceived UserBlock[] @relation("UserBlocked")
+  reportsMade    UserReport[] @relation("ReportAuthor")
+  reportsReceived UserReport[] @relation("ReportTarget")
 }
 
 model Session {
@@ -55,6 +60,8 @@ model Party {
   members     PartyMember[]
   messages    ChatMessage[]
   playback    PlaybackState?
+  bans        PartyBan[]
+  reports     UserReport[]
   @@index([visibility, createdAt])
 }
 
@@ -91,4 +98,39 @@ model PlaybackState {
   serverTimestampMs BigInt
   changedBy        String
   party            Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+}
+
+model PartyBan {
+  partyId   String
+  userId    String
+  createdBy String
+  reason    String?  @db.VarChar(300)
+  createdAt DateTime @default(now())
+  party     Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([partyId, userId])
+}
+
+model UserBlock {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker   User     @relation("UserBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("UserBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  @@id([blockerId, blockedId])
+}
+
+model UserReport {
+  id             String   @id @default(uuid())
+  reporterId     String
+  reportedUserId String
+  partyId        String?
+  reason         String   @db.VarChar(500)
+  status         String   @default("OPEN")
+  createdAt      DateTime @default(now())
+  reporter       User     @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser   User     @relation("ReportTarget", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  party          Party?   @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  @@index([status, createdAt])
+  @@index([reportedUserId, createdAt])
 }
