@@ -1,43 +1,48 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import { io, Socket } from "socket.io-client";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 type User={id:string;username:string};
-type Party={id:string;name:string;visibility:"PUBLIC"|"PRIVATE";inviteCode?:string;locked:boolean;members:{username:string;role:string}[]};
+type Member={username:string;role:string};
+type Party={id:string;name:string;visibility:"PUBLIC"|"PRIVATE";inviteCode?:string;locked:boolean;members:Member[]};
+type ChatMessage={id:string;username:string;message:string;createdAt:string};
+type PlaybackState={action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE";positionMs:number;playing:boolean;playbackRate:number;revision:number};
+
 export default function App(){
   const [token,setToken]=useState<string|null>(null),[user,setUser]=useState<User|null>(null);
   const [mode,setMode]=useState<"login"|"register">("login"),[username,setUsername]=useState(""),[password,setPassword]=useState("");
   const [accepted,setAccepted]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [parties,setParties]=useState<Party[]>([]),[partyName,setPartyName]=useState("Movie night"),[visibility,setVisibility]=useState<"PUBLIC"|"PRIVATE">("PRIVATE");
-  const [invite,setInvite]=useState("");
+  const [invite,setInvite]=useState(""),[activeParty,setActiveParty]=useState<Party|null>(null);
   async function request(path:string,method="GET",body?:unknown,auth=token){
     const response=await fetch(API_URL+path,{method,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const data=await response.json().catch(()=>({message:"Unexpected server response"}));
     if(!response.ok)throw new Error(data.message??"Request failed");return data;
   }
-  useEffect(()=>{(async()=>{const saved=await SecureStore.getItemAsync("watchusparty.token");if(saved){setToken(saved);}})();},[]);
+  useEffect(()=>{(async()=>{const saved=await SecureStore.getItemAsync("watchusparty.token");if(saved)setToken(saved);})();},[]);
   useEffect(()=>{if(token){(async()=>{try{const me=await request("/auth/me","GET",undefined,token);setUser(me.user);await refresh();}catch(e){setError(e instanceof Error?e.message:"Session expired");}})();}},[token]);
   async function refresh(){try{setParties(await request("/parties/public"));}catch(e){setError(e instanceof Error?e.message:"Unable to load parties");}}
   async function authenticate(){
     setBusy(true);setError("");
-    try{
-      const result=await request("/auth/"+mode,"POST",{username,password,...(mode==="register"?{acceptedTerms:accepted}:{})},null);
-      await SecureStore.setItemAsync("watchusparty.token",result.accessToken);
-      setToken(result.accessToken);setUser(result.user);setPassword("");
-    }catch(e){setError(e instanceof Error?e.message:"Authentication failed");}
-    finally{setBusy(false);}
+    try{const result=await request("/auth/"+mode,"POST",{username,password,...(mode==="register"?{acceptedTerms:accepted}:{})},null);await SecureStore.setItemAsync("watchusparty.token",result.accessToken);setToken(result.accessToken);setUser(result.user);setPassword("");}
+    catch(e){setError(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false);}
   }
   async function createParty(){
-    try{const p=await request("/parties","POST",{name:partyName,visibility});Alert.alert("Party created",visibility==="PRIVATE"?"Invite code: "+p.inviteCode:"Your public party is live.");refresh();}
+    try{const p=await request("/parties","POST",{name:partyName,visibility});setActiveParty(p);if(p.visibility==="PRIVATE")Alert.alert("Party created","Share this invite code: "+p.inviteCode);refresh();}
     catch(e){setError(e instanceof Error?e.message:"Could not create party");}
   }
   async function joinParty(id:string,code?:string){
-    try{const p=await request("/parties/"+id+"/join","POST",{inviteCode:code});Alert.alert("Joined "+p.name,"You are in the lobby. Playback and chat are being built.");}
+    try{const p=await request("/parties/"+id+"/join","POST",{inviteCode:code});setActiveParty(p);setInvite("");}
     catch(e){setError(e instanceof Error?e.message:"Could not join party");}
   }
-  async function logout(){await SecureStore.deleteItemAsync("watchusparty.token");setToken(null);setUser(null);setParties([]);}
-  return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content"/><ScrollView contentContainerStyle={s.page}>
+  async function leaveParty(partyId:string){
+    try{await request("/parties/"+partyId+"/leave","DELETE");}catch(e){setError(e instanceof Error?e.message:"Could not leave party");}
+    setActiveParty(null);refresh();
+  }
+  async function logout(){if(activeParty)await leaveParty(activeParty.id);await SecureStore.deleteItemAsync("watchusparty.token");setToken(null);setUser(null);setParties([]);}
+  return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content"/><ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
     <Text style={s.brand}>WATCHUS<Text style={s.brandAccent}>PARTY</Text></Text>
     {!token?<View style={s.panel}>
       <Text style={s.eyebrow}>WATCH TOGETHER</Text><Text style={s.title}>{mode==="login"?"Welcome back.":"Create your account."}</Text>
@@ -48,13 +53,13 @@ export default function App(){
       {!!error&&<Text style={s.error}>{error}</Text>}
       <Pressable disabled={busy||(mode==="register"&&!accepted)} onPress={authenticate} style={[s.button,(busy||(mode==="register"&&!accepted))&&s.disabled]}>{busy?<ActivityIndicator color="#fff"/>:<Text style={s.buttonText}>{mode==="login"?"Sign in":"Create account"}</Text>}</Pressable>
       <Pressable onPress={()=>{setMode(mode==="login"?"register":"login");setError("");}}><Text style={s.switch}>{mode==="login"?"New here? Create an account":"Already have an account? Sign in"}</Text></Pressable>
-    </View>:<View>
+    </View>:activeParty?<PartyRoom party={activeParty} token={token} onLeave={()=>leaveParty(activeParty.id)}/>:<View>
       <View style={s.row}><View><Text style={s.eyebrow}>YOUR SPACE</Text><Text style={s.title}>Hey{user?.username?" @"+user.username:""}.</Text></View><Pressable onPress={logout}><Text style={s.switch}>Sign out</Text></Pressable></View>
       <View style={s.panel}><Text style={s.section}>Create a party</Text><TextInput value={partyName} onChangeText={setPartyName} placeholder="Party name" placeholderTextColor="#74798D" style={s.input}/>
         <View style={s.row}><Pressable onPress={()=>setVisibility("PRIVATE")} style={[s.choice,visibility==="PRIVATE"&&s.choiceOn]}><Text style={s.choiceText}>Private</Text></Pressable><Pressable onPress={()=>setVisibility("PUBLIC")} style={[s.choice,visibility==="PUBLIC"&&s.choiceOn]}><Text style={s.choiceText}>Public</Text></Pressable></View>
         <Pressable onPress={createParty} style={s.button}><Text style={s.buttonText}>Create party</Text></Pressable>
       </View>
-      <View style={s.panel}><Text style={s.section}>Join with invite code</Text><TextInput value={invite} onChangeText={setInvite} placeholder="Party ID or invite code" placeholderTextColor="#74798D" autoCapitalize="characters" style={s.input}/><Text style={s.note}>Invite-code lookup is being added; use a party ID for this preview.</Text><Pressable onPress={()=>joinParty(invite,invite)} style={s.button}><Text style={s.buttonText}>Join party</Text></Pressable></View>
+      <View style={s.panel}><Text style={s.section}>Join a party</Text><TextInput value={invite} onChangeText={setInvite} placeholder="Party ID or private invite code" placeholderTextColor="#74798D" autoCapitalize="characters" style={s.input}/><Text style={s.note}>Paste the party ID or the invite code shared by the host.</Text><Pressable onPress={()=>joinParty(invite,invite)} style={s.button}><Text style={s.buttonText}>Join party</Text></Pressable></View>
       <View style={s.row}><Text style={s.section}>Public parties</Text><Pressable onPress={refresh}><Text style={s.switch}>Refresh</Text></Pressable></View>
       {parties.map(p=><View key={p.id} style={s.party}><View style={{flex:1}}><Text style={s.partyTitle}>{p.name}</Text><Text style={s.note}>{p.members.length}/4 members · {p.locked?"Locked":"Open"}</Text></View><Pressable onPress={()=>joinParty(p.id)}><Text style={s.switch}>Join →</Text></Pressable></View>)}
       {!parties.length&&<Text style={s.note}>No public parties yet.</Text>}
@@ -63,7 +68,45 @@ export default function App(){
     <Text style={s.footer}>Private by design. Watch responsibly.</Text>
   </ScrollView></SafeAreaView>;
 }
+
+function PartyRoom({party,token,onLeave}:{party:Party;token:string;onLeave:()=>void}){
+  const socketRef=useRef<Socket|null>(null);
+  const [members,setMembers]=useState<Member[]>(party.members);
+  const [messages,setMessages]=useState<ChatMessage[]>([]);
+  const [draft,setDraft]=useState("");
+  const [playback,setPlayback]=useState<PlaybackState|null>(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    const socket=io(API_URL,{transports:["websocket"],auth:{token}});
+    socketRef.current=socket;
+    socket.on("connect",()=>socket.emit("party:join",{partyId:party.id}));
+    socket.on("party:state",(state:{members:Member[]})=>setMembers(state.members));
+    socket.on("chat:message",(message:ChatMessage)=>setMessages(current=>[...current.slice(-49),message]));
+    socket.on("playback:state",(state:PlaybackState)=>setPlayback(state));
+    socket.on("server:error",(event:{message:string})=>setError(event.message));
+    socket.on("connect_error",()=>setError("Could not connect to the party server."));
+    return ()=>{socket.disconnect();socketRef.current=null;};
+  },[party.id,token]);
+  function send(){const message=draft.trim();if(!message)return;socketRef.current?.emit("chat:send",{partyId:party.id,message});setDraft("");}
+  function command(action:"PLAY"|"PAUSE"|"SEEK",positionMs?:number){
+    socketRef.current?.emit("playback:command",{partyId:party.id,action,positionMs:positionMs??playback?.positionMs??0,playbackRate:playback?.playbackRate??1});
+  }
+  const clock=(playback?.positionMs??0)/1000;
+  return <View>
+    <View style={s.row}><View style={{flex:1}}><Text style={s.eyebrow}>PARTY LOBBY</Text><Text style={s.title}>{party.name}</Text></View><Pressable onPress={onLeave}><Text style={s.switch}>Leave</Text></Pressable></View>
+    <View style={s.panel}><Text style={s.section}>Player area</Text><View style={s.player}><Text style={s.playerIcon}>▶</Text><Text style={s.playerTitle}>Ready when you are</Text><Text style={s.note}>The synchronized player and media-source picker are not connected yet.</Text></View>
+      <Text style={s.note}>Relay state: {playback?.playing?"Playing":"Paused"} · {Math.floor(clock/60)}:{String(Math.floor(clock%60)).padStart(2,"0")} · {playback?.playbackRate??1}×</Text>
+      <View style={s.row}><Pressable style={s.choice} onPress={()=>command("SEEK",Math.max(0,(playback?.positionMs??0)-10000))}><Text style={s.choiceText}>−10s</Text></Pressable><Pressable style={s.choice} onPress={()=>command(playback?.playing?"PAUSE":"PLAY")}><Text style={s.choiceText}>{playback?.playing?"Pause":"Play"}</Text></Pressable><Pressable style={s.choice} onPress={()=>command("SEEK",(playback?.positionMs??0)+10000)}><Text style={s.choiceText}>+10s</Text></Pressable></View>
+    </View>
+    <View style={s.panel}><Text style={s.section}>People here · {members.length}/4</Text>{members.map((m,i)=><Text key={m.username+i} style={s.member}>●  {m.username} <Text style={s.note}>· {m.role.toLowerCase()}</Text></Text>)}</View>
+    <View style={s.panel}><Text style={s.section}>Live chat</Text><ScrollView style={s.chatList} nestedScrollEnabled>
+      {messages.map(m=><View key={m.id} style={s.message}><Text style={s.messageUser}>{m.username}</Text><Text style={s.messageText}>{m.message}</Text></View>)}
+      {!messages.length&&<Text style={s.note}>Say hello to everyone in the room.</Text>}
+    </ScrollView><View style={s.chatRow}><TextInput value={draft} onChangeText={setDraft} onSubmitEditing={send} placeholder="Write a message…" placeholderTextColor="#74798D" style={[s.input,{flex:1,marginTop:0}]}/><Pressable onPress={send} style={s.send}><Text style={s.buttonText}>Send</Text></Pressable></View>{!!error&&<Text style={s.error}>{error}</Text>}</View>
+  </View>;
+}
+
 const s=StyleSheet.create({
  safe:{flex:1,backgroundColor:"#090B12"},page:{flexGrow:1,padding:24,paddingTop:30},brand:{color:"#F7F7FB",fontSize:15,fontWeight:"900",letterSpacing:2,marginBottom:34},brandAccent:{color:"#A78BFA"},
- panel:{backgroundColor:"#171A27",borderRadius:22,padding:20,borderWidth:1,borderColor:"#292D40",marginBottom:18},eyebrow:{color:"#A78BFA",fontSize:11,fontWeight:"800",letterSpacing:2},title:{color:"#FFF",fontSize:30,fontWeight:"800",marginTop:8},sub:{color:"#A6A9B8",fontSize:14,lineHeight:21,marginTop:8,marginBottom:18},input:{backgroundColor:"#0D101A",borderWidth:1,borderColor:"#303449",borderRadius:12,padding:14,color:"#FFF",marginTop:12,fontSize:15},button:{backgroundColor:"#7957E8",borderRadius:13,padding:15,alignItems:"center",marginTop:16},buttonText:{color:"#FFF",fontWeight:"800",fontSize:15},switch:{color:"#B8A5FF",fontWeight:"700",fontSize:13},checkRow:{flexDirection:"row",alignItems:"center",marginTop:16},checkbox:{width:22,height:22,borderWidth:1,borderColor:"#777B91",borderRadius:6,marginRight:10,alignItems:"center",justifyContent:"center"},checked:{backgroundColor:"#7957E8",borderColor:"#7957E8"},checkText:{color:"#FFF",fontWeight:"900"},checkLabel:{color:"#B9BDCA",flex:1,fontSize:12},link:{color:"#B8A5FF",textDecorationLine:"underline"},error:{color:"#FF8B9B",marginTop:12},footer:{color:"#686D80",textAlign:"center",fontSize:11,marginTop:30},row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:14},section:{color:"#FFF",fontSize:18,fontWeight:"800"},choice:{flex:1,padding:12,alignItems:"center",borderRadius:10,backgroundColor:"#0D101A",marginRight:8,borderWidth:1,borderColor:"#303449"},choiceOn:{borderColor:"#A78BFA",backgroundColor:"#29213F"},choiceText:{color:"#FFF",fontWeight:"700"},note:{color:"#898EA2",fontSize:12,marginTop:8},party:{backgroundColor:"#171A27",padding:16,borderRadius:14,marginTop:10,flexDirection:"row",alignItems:"center"},partyTitle:{color:"#FFF",fontWeight:"700",fontSize:15},disabled:{opacity:.45}
+ panel:{backgroundColor:"#171A27",borderRadius:22,padding:20,borderWidth:1,borderColor:"#292D40",marginBottom:18},eyebrow:{color:"#A78BFA",fontSize:11,fontWeight:"800",letterSpacing:2},title:{color:"#FFF",fontSize:30,fontWeight:"800",marginTop:8},sub:{color:"#A6A9B8",fontSize:14,lineHeight:21,marginTop:8,marginBottom:18},input:{backgroundColor:"#0D101A",borderWidth:1,borderColor:"#303449",borderRadius:12,padding:14,color:"#FFF",marginTop:12,fontSize:15},button:{backgroundColor:"#7957E8",borderRadius:13,padding:15,alignItems:"center",marginTop:16},buttonText:{color:"#FFF",fontWeight:"800",fontSize:15},switch:{color:"#B8A5FF",fontWeight:"700",fontSize:13},checkRow:{flexDirection:"row",alignItems:"center",marginTop:16},checkbox:{width:22,height:22,borderWidth:1,borderColor:"#777B91",borderRadius:6,marginRight:10,alignItems:"center",justifyContent:"center"},checked:{backgroundColor:"#7957E8",borderColor:"#7957E8"},checkText:{color:"#FFF",fontWeight:"900"},checkLabel:{color:"#B9BDCA",flex:1,fontSize:12},link:{color:"#B8A5FF",textDecorationLine:"underline"},error:{color:"#FF8B9B",marginTop:12},footer:{color:"#686D80",textAlign:"center",fontSize:11,marginTop:30},row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:14},section:{color:"#FFF",fontSize:18,fontWeight:"800"},choice:{flex:1,padding:12,alignItems:"center",borderRadius:10,backgroundColor:"#0D101A",marginRight:8,borderWidth:1,borderColor:"#303449"},choiceOn:{borderColor:"#A78BFA",backgroundColor:"#29213F"},choiceText:{color:"#FFF",fontWeight:"700"},note:{color:"#898EA2",fontSize:12,marginTop:8},party:{backgroundColor:"#171A27",padding:16,borderRadius:14,marginTop:10,flexDirection:"row",alignItems:"center"},partyTitle:{color:"#FFF",fontWeight:"700",fontSize:15},disabled:{opacity:.45},player:{backgroundColor:"#0D101A",borderRadius:16,minHeight:150,alignItems:"center",justifyContent:"center",padding:18,marginTop:12,marginBottom:14},playerIcon:{color:"#A78BFA",fontSize:28},playerTitle:{color:"#FFF",fontWeight:"800",fontSize:17,marginTop:8},member:{color:"#FFF",fontSize:14,marginTop:12},chatList:{maxHeight:220,minHeight:90,marginTop:10},message:{paddingVertical:8,borderBottomWidth:1,borderBottomColor:"#292D40"},messageUser:{color:"#B8A5FF",fontSize:12,fontWeight:"800"},messageText:{color:"#F2F2F7",fontSize:14,marginTop:3},chatRow:{flexDirection:"row",alignItems:"center",gap:8,marginTop:12},send:{backgroundColor:"#7957E8",padding:14,borderRadius:12}
 });
