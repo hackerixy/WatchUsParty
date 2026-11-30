@@ -33,6 +33,10 @@ Connect to the API origin with `auth: { token }`. Complete the REST join first, 
 - `party:join` — `{ partyId }`; server sends `party:state`, `chat:history`, and current `playback:state` / `media:source` if available.
 - `media:select` — host/admin only; `{ partyId, url, title? }`. Only public HTTPS URLs without embedded credentials are accepted; direct MP4/HLS playback is supported by the native player.
 - `media:select-local` — host/admin only; `{ partyId, title }`. The server stores only the local filename/title and prompts each other member to choose their own matching local copy; files are never uploaded.
+- `reaction:send` — any joined member; `{ partyId, emoji }` from the server allowlist.
+- `member:kick` — host/admin only; `{ partyId, userId }`.
+- `member:ban` — host only; `{ partyId, userId, reason? }`.
+- `member:role` — host only; `{ partyId, userId, role: "ADMIN"|"MEMBER" }`.
 - `playback:command` — host/admin only; `{ partyId, action: "PLAY"|"PAUSE"|"SEEK"|"SET_RATE", positionMs?, playbackRate? }`.
 - `chat:send` — `{ partyId, message }`; 1–500 characters.
 
