@@ -18,6 +18,8 @@ export class WatchPartyGateway implements OnGatewayConnection {
       (client.data as { user?: User }).user = await this.auth.authenticate(header);
     } catch { client.disconnect(true); }
   }
+  @SubscribeMessage("clock:ping")
+  clockPing() { return { serverTimeMs: Date.now() }; }
   @SubscribeMessage("party:join")
   async join(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string }) {
     const user = (client.data as { user?: User }).user;
