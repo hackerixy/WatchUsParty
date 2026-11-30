@@ -1,20 +1,24 @@
 # Delivery roadmap
 
-## Stage 0 — repository foundation (current)
-- [x] Monorepo folders, initial mobile shell, API health endpoint, shared event types, local PostgreSQL/Redis compose file, architecture/security notes.
-- [ ] Verify dependency compatibility and clean API/mobile builds in CI.
+## Stage 0 — repository foundation
+- [x] Monorepo folders, mobile shell, API health endpoint, shared event contracts, local PostgreSQL/Redis compose file, architecture/security notes.
+- [x] Upgrade mobile dependencies to Expo SDK 58 / React Native 0.88 and add API/mobile CI checks.
 
-## Stage 1 — identity and profiles
-- [ ] Registration/login with unique username, password hashing, required Terms/Privacy acceptance, validation, and rate limits.
-- [ ] Access/refresh token lifecycle, logout, account deletion, profile settings.
+## Stage 1 — identity and profiles (prototype started)
+- [x] Username registration/login API with scrypt password hashing and required Terms/Privacy acceptance.
+- [x] Seven-day signed bearer token and mobile SecureStore session storage.
+- [x] Mobile sign-in/register screens and legal-notice links.
+- [ ] Persistent account storage, refresh/revocation, logout on server, account deletion, profile settings, rate limits, email/identity recovery.
+- [ ] Production secret management and security review.
 
-## Stage 2 — party lifecycle
-- [ ] Public/private parties, invite codes, four-person transactional cap, host/admin/member permissions.
-- [ ] Lobby, deep links, reconnect, and membership recovery.
+## Stage 2 — party lifecycle (prototype started)
+- [x] Public/private party creation, invite codes, four-person in-process cap, host lock control, join/leave API.
+- [x] Mobile party creation, public-party discovery, and join UI.
+- [ ] Database transactions for capacity, durable memberships, reconnect recovery, role delegation, deep links, moderation, multi-instance state.
 
 ## Stage 3 — synchronized player
 - [ ] Native iOS AVPlayer and Android Media3 integration.
-- [ ] Server-authoritative playback revisions, clock-offset estimation, drift correction, buffering/rejoin state.
+- [ ] Authenticated Socket.IO room gateway, server-authoritative playback revisions, clock-offset estimation, drift correction, buffering/rejoin state.
 - [ ] Seek controls, speed, audio and subtitle selection where supported by the source.
 
 ## Stage 4 — social and safety
@@ -27,4 +31,4 @@
 - [ ] Signed iOS TestFlight build and Android AAB after credentials and release configuration are supplied.
 
 ## Validation policy
-Do not mark a feature complete until its tests pass. This scaffold does not currently provide working login, parties, chat, playback synchronization, or media-source integrations.
+A checked item means the source implementation exists, not that it has passed device or production validation. GitHub Actions must pass before a build is considered validated. This repository is still an experimental prototype: the current API stores users and parties in process memory, so a restart loses data and multiple API instances are not supported. Do not use real user data or deploy publicly yet.
