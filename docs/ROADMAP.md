@@ -6,6 +6,7 @@
 ## Stage 1 — identity
 - [x] Username registration/login with scrypt hashes and required Terms/Privacy acceptance.
 - [x] Seven-day signed access token backed by revocable PostgreSQL sessions.
+- [x] Authenticated self-service account deletion with cascading related-data deletion.
 - [x] SecureStore token storage and mobile sign-in/register UI.
 - [x] DTO validation, Helmet, production secret checks, and HTTP rate limiting.
 - [ ] Email verification/recovery, refresh-token rotation, profile management, self-service account deletion, and security review.
@@ -20,7 +21,8 @@
 - [x] Authenticated Socket.IO clock ping, room membership, host/admin media selection, and revisioned playback relay.
 - [x] Persisted selected source and playback state, clock-offset estimation, seek, playback speed, and bounded drift correction.
 - [ ] Audio/subtitle track selection UI, buffering/recovery states, quality controls, source validation matrix, and device/network synchronization tests.
-- [ ] IPTV M3U/Xtream, Stremio-style addon adapters, lawful OTT deep-link/second-screen integrations, and local-media selection.
+- [x] Basic authorized HTTPS M3U playlist parsing and local per-device file selection.
+- [ ] Xtream integration, Stremio-style addon adapters, lawful OTT deep-link/second-screen integrations, and optional host streaming of local media.
 
 ## Stage 4 — social
 - [x] Persistent chat history, authenticated room chat, and mobile chat UI.
