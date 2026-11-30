@@ -9,20 +9,52 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: watchus
+          POSTGRES_PASSWORD: watchus_test
+          POSTGRES_DB: watchusparty
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U watchus -d watchusparty"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://watchus:watchus_test@localhost:5432/watchusparty?schema=public
+      JWT_SECRET: ci-only-secret-that-is-longer-than-thirty-two-characters
+      CORS_ORIGIN: http://localhost:8081
+      API_PORT: 3210
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22.13.0
+          node-version: 22
       - name: Install workspace dependencies
         run: npm install
+      - name: Validate Prisma schema and apply migrations
+        working-directory: services/api
+        run: |
+          npx prisma validate
+          npm run db:migrate
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Build API
         run: npm run build:api
       - name: Typecheck API
         run: npm --workspace @watchusparty/api run typecheck
+      - name: Test API account and party lifecycle
+        working-directory: services/api
+        run: npm run test:smoke
       - name: Typecheck mobile
         run: npm --workspace @watchusparty/mobile run typecheck
       - name: Check Expo dependency compatibility
-        run: cd apps/mobile && npx expo install --check
+        working-directory: apps/mobile
+        run: npx expo install --check
+      - name: Check Expo project health
+        working-directory: apps/mobile
+        run: npx expo-doctor
