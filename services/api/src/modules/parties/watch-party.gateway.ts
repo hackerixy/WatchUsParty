@@ -37,6 +37,24 @@ export class WatchPartyGateway implements OnGatewayConnection {
   private toPlayback(state: { partyId: string; revision: number; action: string; mediaId: string; positionMs: bigint; playing: boolean; playbackRate: number; serverTimestampMs: bigint; changedBy: string }): Playback {
     return { ...state, action: state.action as Playback["action"], positionMs: Number(state.positionMs), serverTimestampMs: Number(state.serverTimestampMs) };
   }
+  @SubscribeMessage("media:select")
+  async selectMedia(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; url: string; title?: string }) {
+    const user = (client.data as { user?: User }).user;
+    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.canControl(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can select media." });
+      return { ok: false };
+    }
+    try {
+      const url = new URL(body.url);
+      if (url.protocol !== "https:" || url.username || url.password || !url.hostname || ["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase())) throw new Error();
+      const event = { partyId: body.partyId, url: url.toString(), title: (body.title ?? "Shared stream").slice(0, 120), selectedBy: user.id };
+      this.server.to(body.partyId).emit("media:source", event);
+      return { ok: true };
+    } catch {
+      client.emit("server:error", { code: "INVALID_MEDIA_URL", message: "Use a valid public HTTPS media URL. DRM-protected services and private local files cannot be shared this way." });
+      return { ok: false };
+    }
+  }
   @SubscribeMessage("playback:command")
   async playback(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; positionMs?: number; playbackRate?: number; mediaId?: string }) {
     const user = (client.data as { user?: User }).user;
