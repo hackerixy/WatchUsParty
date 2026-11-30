@@ -19,3 +19,12 @@ Authenticated endpoints require `Authorization: Bearer <token>`.
 
 ## Prototype limitations
 This is an in-memory MVP implementation, not a production backend. Accounts, tokens, parties, and memberships are not persisted; multiple API instances do not share state; refresh/revocation, rate limits, transactional capacity enforcement, robust validation, audit logs, chat, Socket.IO authorization, and playback synchronization are not implemented. Do not expose this API publicly or use real user data until these controls are implemented and tested.
+
+## Socket.IO preview
+
+Connect to the same API origin with Socket.IO and pass the access token in `auth: { token }`. After the REST join succeeds, emit:
+- `party:join` with `{ partyId }`
+- `playback:command` with `{ partyId, action, positionMs?, playbackRate?, mediaId? }`
+- `chat:send` with `{ partyId, message }`
+
+The server broadcasts `party:state`, `playback:state`, `chat:message`, and `server:error`. Playback revisions and chat currently live in process memory. The server relay is not yet a complete player: no media URLs are shared, no DRM is handled, and no AVPlayer/Media3 client exists. Do not assume frame-accurate or sub-500ms synchronization.
