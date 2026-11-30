@@ -4,7 +4,7 @@ Watch together, wherever you are.
 
 WatchUsParty is a cross-platform watch-party application project. The initial repository establishes the monorepo, shared event contracts, backend foundation, mobile shell, local infrastructure, and delivery documentation.
 
-> **Status: early foundation / not production-ready.** Authentication, parties, real-time synchronization, chat, provider integrations, moderation, and native playback are planned in stages. Do not use this scaffold with real user data.
+ > **Status: experimental MVP / not production-ready.** A basic registration/login API, party creation/join endpoints, and mobile account/lobby screens now exist. User and party records are in process memory only. Playback synchronization, chat, provider integrations, moderation, persistence, and production security are not complete. Do not use real user data or deploy publicly.
 
 ## Product goals
 - iOS and Android clients.
@@ -19,7 +19,7 @@ WatchUsParty is a cross-platform watch-party application project. The initial re
 - `services/api` — NestJS API and Socket.IO gateway.
 - `packages/contracts` — shared TypeScript event and domain contracts.
 - `infra` — local PostgreSQL and Redis services.
-- `docs` — architecture, security, source limitations, roadmap.
+- `docs` — architecture, security, source limitations, API preview, draft Terms/Privacy, roadmap.
 
 ## Prerequisites
 - Node.js 20 LTS or newer
@@ -34,7 +34,7 @@ WatchUsParty is a cross-platform watch-party application project. The initial re
 4. Start the API: `npm run dev:api`.
 5. Start the mobile app: `npm run dev:mobile`.
 
-The current commit is a structural foundation. Run the validation checklist in [docs/ROADMAP.md](docs/ROADMAP.md) before treating any capability as implemented.
+The current API is a prototype and loses accounts/parties on restart. Configure `JWT_SECRET` and `EXPO_PUBLIC_API_URL` for local testing. See [API preview](docs/API.md), [draft Terms](docs/TERMS.md), [draft Privacy Notice](docs/PRIVACY.md), and [roadmap](docs/ROADMAP.md). The legal drafts require jurisdiction-specific review and completion before launch.
 
 ## Content and legal boundaries
 WatchUsParty does not bypass DRM, extract protected streams, or redistribute third-party content. OTT services must be integrated only through official APIs/SDKs or approved second-screen/deep-link flows. Users must have rights to any local files or streams they share.
