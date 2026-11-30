@@ -5,9 +5,31 @@
     "scheme": "watchusparty",
     "version": "0.2.0",
     "orientation": "default",
-    "plugins": [["expo-secure-store", { "configureAndroidBackup": true }]],
+    "plugins": [
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsPictureInPicture": true,
+          "supportsBackgroundPlayback": true
+        }
+      ]
+    ],
     "userInterfaceStyle": "automatic",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.hackerixy.watchusparty", "config": { "usesNonExemptEncryption": false } },
-    "android": { "package": "com.hackerixy.watchusparty" }
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hackerixy.watchusparty",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.hackerixy.watchusparty"
+    }
   }
 }
