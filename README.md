@@ -4,7 +4,7 @@ Watch together, wherever you are.
 
 WatchUsParty is a cross-platform watch-party application built with React Native/Expo, NestJS, Socket.IO, and PostgreSQL.
 
-> **Status: functional MVP prototype — not yet a public production service.** The API now persists accounts, revocable sessions, parties, chat, and playback state in PostgreSQL. The mobile app includes account screens, party lobby, live chat, and a native cross-platform player using AVPlayer on iOS and Media3 on Android through Expo Video. Hosts can share public HTTPS MP4/HLS URLs and synchronize play, pause, seek, and playback speed. Provider catalogs, IPTV playlist management, DRM-authorized OTT handoff, moderation tools, account recovery, a deployed backend, and real-device release validation remain incomplete.
+> **Status: functional MVP prototype — not yet a public production service.** The API now persists accounts, revocable sessions, parties, chat, and playback state in PostgreSQL. The mobile app includes account screens, party lobby, live chat, and a native cross-platform player using AVPlayer on iOS and Media3 on Android through Expo Video. Hosts can share public HTTPS MP4/HLS URLs and synchronize play, pause, seek, and playback speed. Xtream/Stremio/Nuvio catalogs, approved OTT handoff, host transfer, report-review tooling, account recovery, a deployed backend, and real-device release validation remain incomplete.
 
 ## Product features
 - Username/password registration and login; Terms/Privacy acceptance.
@@ -13,7 +13,9 @@ WatchUsParty is a cross-platform watch-party application built with React Native
 - Persistent chat history and room membership.
 - Persistent server-authoritative playback state, clock-offset estimation, and bounded drift correction.
 - Native iOS/Android playback for public HTTPS MP4 and HLS URLs.
-- Host/admin media selection, playback controls, playback speed, and picture-in-picture configuration.
+- Host/admin media selection, playback controls, playback speed, audio/subtitle tracks, and picture-in-picture.
+- Authorized HTTPS M3U playlist parsing, local-file selection on each participant device, and custom-scheme party invite links.
+- Quick reactions, participant reports/blocks, host kick/ban, and admin delegation.
 
 ## Repository layout
 - `apps/mobile` — Expo + React Native client and EAS build profiles.
