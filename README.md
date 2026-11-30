@@ -2,42 +2,46 @@
 
 Watch together, wherever you are.
 
-WatchUsParty is a cross-platform watch-party application project. The initial repository establishes the monorepo, shared event contracts, backend foundation, mobile shell, local infrastructure, and delivery documentation.
+WatchUsParty is a cross-platform watch-party application built with React Native/Expo, NestJS, Socket.IO, and PostgreSQL.
 
- > **Status: experimental MVP / not production-ready.** A basic registration/login API, party lifecycle, Socket.IO chat/playback relay, and mobile account/lobby/chat screens now exist. User, party, chat, and playback records are in process memory only. Native media playback, drift correction, provider integrations, moderation, persistence, and production security are not complete. Do not use real user data or deploy publicly.
+> **Status: functional MVP prototype — not yet a public production service.** The API now persists accounts, revocable sessions, parties, chat, and playback state in PostgreSQL. The mobile app includes account screens, party lobby, live chat, and a native cross-platform player using AVPlayer on iOS and Media3 on Android through Expo Video. Hosts can share public HTTPS MP4/HLS URLs and synchronize play, pause, seek, and playback speed. Provider catalogs, IPTV playlist management, DRM-authorized OTT handoff, moderation tools, account recovery, a deployed backend, and real-device release validation remain incomplete.
 
-## Product goals
-- iOS and Android clients.
-- Public/private rooms with invite codes and a maximum of four participants.
-- Host, admin, and member permissions.
-- Server-authoritative playback state and real-time room events.
-- Text chat, reactions, moderation, and reconnection.
-- User-provided media sources and lawful provider integrations.
+## Product features
+- Username/password registration and login; Terms/Privacy acceptance.
+- Scrypt password hashes and seven-day server-revocable sessions.
+- Public/private parties, invite codes, host/admin/member roles, and four-person transactional capacity.
+- Persistent chat history and room membership.
+- Persistent server-authoritative playback state, clock-offset estimation, and bounded drift correction.
+- Native iOS/Android playback for public HTTPS MP4 and HLS URLs.
+- Host/admin media selection, playback controls, playback speed, and picture-in-picture configuration.
 
 ## Repository layout
-- `apps/mobile` — Expo + React Native client.
-- `services/api` — NestJS API and Socket.IO gateway.
+- `apps/mobile` — Expo + React Native client and EAS build profiles.
+- `services/api` — NestJS REST API, Prisma schema/migrations, and Socket.IO gateway.
 - `packages/contracts` — shared TypeScript event and domain contracts.
-- `infra` — local PostgreSQL and Redis services.
-- `docs` — architecture, security, source limitations, API preview, draft Terms/Privacy, roadmap.
+- `infra` — PostgreSQL/Redis/API Docker Compose stack and API Dockerfile.
+- `docs` — architecture, security, API, source limitations, release, draft Terms/Privacy, and roadmap.
 
-## Prerequisites
-- Node.js 20 LTS or newer
-- npm 10+
-- Docker Desktop / Docker Engine (for local services)
-- Expo Go for an initial mobile preview; native builds require platform tooling
+## Local development
+Requirements: Node.js 22+, npm 10+, and Docker.
 
-## Getting started
-1. Copy `.env.example` to `.env` and set non-production secrets.
-2. Start infrastructure: `docker compose -f infra/docker-compose.yml up -d`.
-3. Install workspace dependencies: `npm install`.
-4. Start the API: `npm run dev:api`.
-5. Start the mobile app: `npm run dev:mobile`.
+1. Copy `.env.example` to `.env`; replace the development secrets.
+2. Start the local stack: `docker compose -f infra/docker-compose.yml up --build -d`.
+3. API health/readiness: `http://localhost:3000/health`.
+4. Start Expo from the repository root: `npm run dev:mobile`.
+5. For a physical phone, set `EXPO_PUBLIC_API_URL` to an HTTPS API URL reachable from that phone (not localhost).
 
-The current API is a prototype and loses accounts/parties on restart. Configure `JWT_SECRET` and `EXPO_PUBLIC_API_URL` for local testing. See [API preview](docs/API.md), [draft Terms](docs/TERMS.md), [draft Privacy Notice](docs/PRIVACY.md), and [roadmap](docs/ROADMAP.md). The legal drafts require jurisdiction-specific review and completion before launch.
+To run only the database locally, use Docker Compose and apply migrations with `npm --workspace @watchusparty/api run db:migrate`, then start the API using `npm run dev:api`.
+
+## CI and iOS IPA
+- `.github/workflows/ci.yml` runs Prisma validation/migrations, API build/typecheck, PostgreSQL-backed API smoke tests, mobile typecheck, Expo dependency checks, and Expo Doctor.
+- `.github/workflows/build-ios.yml` manually builds a signed IPA through EAS and uploads it as a GitHub Actions artifact. Configure `EXPO_TOKEN` and `EAS_PROJECT_ID` in repository Actions secrets, set `EXPO_PUBLIC_API_URL` in the EAS preview/production environments, and configure Apple signing credentials first. See [release instructions](docs/RELEASE.md).
 
 ## Content and legal boundaries
-WatchUsParty does not bypass DRM, extract protected streams, or redistribute third-party content. OTT services must be integrated only through official APIs/SDKs or approved second-screen/deep-link flows. Users must have rights to any local files or streams they share.
+WatchUsParty does not host content, bypass DRM, extract protected streams, or redistribute third-party media. The current player accepts direct HTTPS MP4/HLS URLs that the user is authorized to share. OTT services must be integrated only through official APIs/SDKs or approved second-screen/deep-link flows. Local file URIs on one phone are not automatically accessible to other participants.
+
+## Production readiness
+Do not deploy publicly or use real user data until the remaining controls in [security notes](docs/SECURITY.md) and [roadmap](docs/ROADMAP.md) are completed, the backend is deployed with HTTPS/managed secrets/backups/monitoring, legal drafts are reviewed, and iOS/Android device testing has passed.
 
 ## License
 No license has been selected yet. All rights reserved by default until a license is added.
