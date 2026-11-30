@@ -75,6 +75,7 @@ export default function App(){
 function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId:string;onLeave:()=>void}){
   const socketRef=useRef<Socket|null>(null);
   const clockOffsetMs=useRef(0);
+  const playbackRef=useRef<PlaybackState|null>(null);
   const player=useVideoPlayer(null);
   const [mediaUrl,setMediaUrl]=useState("");
   const [mediaTitle,setMediaTitle]=useState("");
@@ -94,8 +95,8 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
     socket.on("party:state",(state:{members:Member[]})=>setMembers(state.members));
     socket.on("chat:history",(history:ChatMessage[])=>setMessages(history.slice(-50)));
     socket.on("chat:message",(message:ChatMessage)=>setMessages(current=>[...current.slice(-49),message]));
-    socket.on("media:source",(source:{url:string;title:string})=>{setMediaUrl(source.url);setMediaTitle(source.title);setPlayerError("");void player.replaceAsync(source.url).catch(()=>setPlayerError("This media URL could not be opened by the device player."));});
-    socket.on("playback:state",(state:PlaybackState)=>{setPlayback(state);const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;try{if(Math.abs(player.currentTime-target)>0.65)player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}catch{}});
+    socket.on("media:source",(source:{url:string;title:string})=>{setMediaUrl(source.url);setMediaTitle(source.title);setPlayerError("");void player.replaceAsync(source.url).then(()=>{const state=playbackRef.current;if(state){const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}}).catch(()=>setPlayerError("This media URL could not be opened by the device player."));});
+    socket.on("playback:state",(state:PlaybackState)=>{playbackRef.current=state;setPlayback(state);const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;try{if(Math.abs(player.currentTime-target)>0.65)player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}catch{}});
     socket.on("server:error",(event:{message:string})=>setError(event.message));
     socket.on("connect_error",()=>setError("Could not connect to the party server."));
     return ()=>{clearInterval(clockTimer);socket.disconnect();socketRef.current=null;};
