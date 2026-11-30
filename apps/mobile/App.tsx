@@ -7,7 +7,7 @@ import { VideoView, useVideoPlayer } from "expo-video";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "";
 type User={id:string;username:string};
-type Member={username:string;role:string};
+type Member={userId:string;username:string;role:string};
 type Party={id:string;name:string;visibility:"PUBLIC"|"PRIVATE";inviteCode?:string;locked:boolean;members:Member[]};
 type ChatMessage={id:string;username:string;message:string;createdAt:string};
 type PlaybackState={action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE";positionMs:number;playing:boolean;playbackRate:number;revision:number;serverTimestampMs:number};
@@ -104,7 +104,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
   return <View>
     <View style={s.row}><View style={{flex:1}}><Text style={s.eyebrow}>PARTY LOBBY</Text><Text style={s.title}>{party.name}</Text></View><Pressable onPress={onLeave}><Text style={s.switch}>Leave</Text></Pressable></View>
     <View style={s.panel}><Text style={s.section}>Synchronized player</Text><VideoView player={player} style={s.video} contentFit="contain" nativeControls={false} allowsPictureInPicture fullscreenOptions={{enable:true}}/>
-      {members.some(m=>m.role==="HOST"&&m.username===party.members.find(x=>x.role==="HOST")?.username)&&<><TextInput value={mediaTitle} onChangeText={setMediaTitle} placeholder="Media title (optional)" placeholderTextColor="#74798D" style={s.input}/><TextInput value={mediaUrl} onChangeText={setMediaUrl} placeholder="Public HTTPS MP4 / HLS URL" placeholderTextColor="#74798D" autoCapitalize="none" autoCorrect={false} style={s.input}/><Pressable style={s.button} onPress={loadMedia}><Text style={s.buttonText}>Load and share stream</Text></Pressable></>}
+      {members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN"))&&<><TextInput value={mediaTitle} onChangeText={setMediaTitle} placeholder="Media title (optional)" placeholderTextColor="#74798D" style={s.input}/><TextInput value={mediaUrl} onChangeText={setMediaUrl} placeholder="Public HTTPS MP4 / HLS URL" placeholderTextColor="#74798D" autoCapitalize="none" autoCorrect={false} style={s.input}/><Pressable style={s.button} onPress={loadMedia}><Text style={s.buttonText}>Load and share stream</Text></Pressable></>}
       {!!playerError&&<Text style={s.error}>{playerError}</Text>}
       <Text style={s.note}>{mediaTitle||"No shared source selected"} · {playback?.playing?"Playing":"Paused"} · {Math.floor(clock/60)}:{String(Math.floor(clock%60)).padStart(2,"0")} · {playback?.playbackRate??1}×</Text>
       <View style={s.row}><Pressable style={s.choice} onPress={()=>command("SEEK",Math.max(0,Math.floor(player.currentTime*1000)-10000))}><Text style={s.choiceText}>−10s</Text></Pressable><Pressable style={s.choice} onPress={()=>command(playback?.playing?"PAUSE":"PLAY")}><Text style={s.choiceText}>{playback?.playing?"Pause":"Play"}</Text></Pressable><Pressable style={s.choice} onPress={()=>command("SEEK",Math.floor(player.currentTime*1000)+10000)}><Text style={s.choiceText}>+10s</Text></Pressable></View>
