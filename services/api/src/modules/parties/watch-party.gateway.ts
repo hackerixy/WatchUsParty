@@ -1,5 +1,4 @@
 import { ConnectedSocket, MessageBody, OnGatewayConnection, SubscribeMessage, WebSocketGateway, WebSocketServer } from "@nestjs/websockets";
-import { Logger } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import { AuthService } from "../auth/auth.service";
@@ -10,7 +9,6 @@ type Playback={partyId:string;revision:number;action:"PLAY"|"PAUSE"|"SEEK"|"SET_
 @WebSocketGateway({cors:{origin:process.env.CORS_ORIGIN?.split(",")??["http://localhost:8081"]}})
 export class WatchPartyGateway implements OnGatewayConnection {
   @WebSocketServer() server!:Server;
-  private readonly logger=new Logger(WatchPartyGateway.name);
   private readonly states=new Map<string,Playback>();
   constructor(private readonly auth:AuthService,private readonly parties:PartiesService){}
   handleConnection(client:Socket){
