@@ -1,28 +1,85 @@
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException, ConflictException } from "@nestjs/common";
-import { randomBytes, randomUUID } from "node:crypto";
-type Member={userId:string;username:string;role:"HOST"|"ADMIN"|"MEMBER";joinedAt:string};
-type Party={id:string;name:string;visibility:"PUBLIC"|"PRIVATE";inviteCode:string;hostId:string;createdAt:string;locked:boolean;members:Member[]};
+import { randomBytes } from "node:crypto";
+import { Prisma, PartyVisibility } from "@prisma/client";
+import { PrismaService } from "../../database/prisma.service";
+
+type User = { id: string; username: string };
+const partyInclude = { members: { include: { user: { select: { id: true, username: true } } }, orderBy: { joinedAt: "asc" as const } } };
+
 @Injectable()
 export class PartiesService {
-  private readonly parties=new Map<string,Party>();
-  create(user:{id:string;username:string},input:{name?:string;visibility?:"PUBLIC"|"PRIVATE"}) {
-    const name=input.name?.trim();
-    if(!name || name.length>60) throw new BadRequestException("Party name is required (max 60 characters).");
-    const party:Party={id:randomUUID(),name,visibility:input.visibility==="PUBLIC"?"PUBLIC":"PRIVATE",inviteCode:randomBytes(4).toString("hex").toUpperCase(),hostId:user.id,createdAt:new Date().toISOString(),locked:false,members:[{userId:user.id,username:user.username,role:"HOST",joinedAt:new Date().toISOString()}]};
-    this.parties.set(party.id,party); return this.view(party);
+  constructor(private readonly prisma: PrismaService) {}
+  private view(p: any) {
+    return {
+      id: p.id, name: p.name, visibility: p.visibility, inviteCode: p.visibility === "PRIVATE" ? p.inviteCode : undefined,
+      createdAt: p.createdAt.toISOString(), locked: p.locked,
+      members: p.members.map((m: any) => ({ userId: m.userId, username: m.user.username, role: m.role, joinedAt: m.joinedAt.toISOString() })),
+    };
   }
-  list(){return [...this.parties.values()].filter(p=>p.visibility==="PUBLIC").map(p=>this.view(p));}
-  join(user:{id:string;username:string},id:string,code?:string){
-    const p=this.parties.get(id) ?? [...this.parties.values()].find(x=>x.inviteCode===id.toUpperCase()); if(!p) throw new NotFoundException("Party not found.");
-    if(p.visibility==="PRIVATE" && p.inviteCode!==code?.toUpperCase()) throw new ForbiddenException("A valid invite code is required.");
-    if(p.locked && p.hostId!==user.id) throw new ForbiddenException("This party is locked.");
-    if(!p.members.some(m=>m.userId===user.id)){if(p.members.length>=4) throw new ConflictException("Party is full (maximum 4 people).");p.members.push({userId:user.id,username:user.username,role:"MEMBER",joinedAt:new Date().toISOString()});}
-    return this.view(p);
+  async create(user: User, input: { name?: string; visibility?: "PUBLIC" | "PRIVATE" }) {
+    const name = input.name?.trim();
+    if (!name || name.length > 60) throw new BadRequestException("Party name is required (max 60 characters).");
+    const visibility = input.visibility === "PUBLIC" ? PartyVisibility.PUBLIC : PartyVisibility.PRIVATE;
+    const inviteCode = visibility === "PRIVATE" ? randomBytes(5).toString("hex").toUpperCase() : null;
+    const party = await this.prisma.party.create({
+      data: { name, visibility, inviteCode, hostId: user.id, members: { create: { userId: user.id, role: "HOST" } } },
+      include: partyInclude,
+    });
+    return this.view(party);
   }
-  leave(user:{id:string},id:string){const p=this.parties.get(id);if(!p)throw new NotFoundException("Party not found.");p.members=p.members.filter(m=>m.userId!==user.id);if(!p.members.length||p.hostId===user.id)this.parties.delete(id);return {ok:true};}
-  setLock(user:{id:string},id:string,locked:boolean){const p=this.parties.get(id);if(!p)throw new NotFoundException("Party not found.");if(p.hostId!==user.id)throw new ForbiddenException("Only the host can lock a party.");p.locked=locked;return this.view(p);}
-  isMember(partyId:string,userId:string){return this.parties.get(partyId)?.members.some(m=>m.userId===userId)??false;}
-  members(partyId:string){return this.parties.get(partyId)?.members??[];}
-  canControl(partyId:string,userId:string){return this.parties.get(partyId)?.members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN"))??false;}
-  private view(p:Party){return {id:p.id,name:p.name,visibility:p.visibility,inviteCode:p.visibility==="PRIVATE"?p.inviteCode:undefined,createdAt:p.createdAt,locked:p.locked,members:p.members};}
+  async list() {
+    const parties = await this.prisma.party.findMany({
+      where: { visibility: PartyVisibility.PUBLIC },
+      include: partyInclude,
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return parties.map(p => this.view(p));
+  }
+  async join(user: User, idOrCode: string, code?: string) {
+    const id = idOrCode.trim();
+    try {
+      return await this.prisma.$transaction(async tx => {
+        const p = await tx.party.findFirst({ where: { OR: [{ id }, { inviteCode: id.toUpperCase() }] }, include: partyInclude });
+        if (!p) throw new NotFoundException("Party not found.");
+        if (p.visibility === PartyVisibility.PRIVATE && p.inviteCode !== code?.toUpperCase() && p.inviteCode !== id.toUpperCase()) {
+          throw new ForbiddenException("A valid invite code is required.");
+        }
+        if (p.locked && p.hostId !== user.id) throw new ForbiddenException("This party is locked.");
+        if (p.members.some(m => m.userId === user.id)) return this.view(p);
+        if (p.members.length >= 4) throw new ConflictException("Party is full (maximum 4 people).");
+        await tx.partyMember.create({ data: { partyId: p.id, userId: user.id, role: "MEMBER" } });
+        const updated = await tx.party.findUniqueOrThrow({ where: { id: p.id }, include: partyInclude });
+        return this.view(updated);
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        throw new ConflictException("Party membership changed concurrently. Please retry.");
+      }
+      throw error;
+    }
+  }
+  async leave(user: User, id: string) {
+    const party = await this.prisma.party.findUnique({ where: { id }, select: { id: true, hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (party.hostId === user.id) await this.prisma.party.delete({ where: { id } });
+    else await this.prisma.partyMember.deleteMany({ where: { partyId: id, userId: user.id } });
+    return { ok: true };
+  }
+  async setLock(user: User, id: string, locked: boolean) {
+    const party = await this.prisma.party.findUnique({ where: { id }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (party.hostId !== user.id) throw new ForbiddenException("Only the host can lock a party.");
+    return this.prisma.party.update({ where: { id }, data: { locked }, include: partyInclude }).then(p => this.view(p));
+  }
+  async isMember(partyId: string, userId: string) {
+    return (await this.prisma.partyMember.count({ where: { partyId, userId } })) > 0;
+  }
+  async members(partyId: string) {
+    return this.prisma.partyMember.findMany({ where: { partyId }, include: { user: { select: { id: true, username: true } } }, orderBy: { joinedAt: "asc" } })
+      .then(rows => rows.map(m => ({ userId: m.userId, username: m.user.username, role: m.role, joinedAt: m.joinedAt.toISOString() })));
+  }
+  async canControl(partyId: string, userId: string) {
+    return (await this.prisma.partyMember.count({ where: { partyId, userId, role: { in: ["HOST", "ADMIN"] } } })) > 0;
+  }
 }
