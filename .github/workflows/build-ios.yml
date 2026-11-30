@@ -27,6 +27,9 @@ jobs:
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+      EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
+      EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+      EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
       PROFILE: ${{ inputs.profile }}
     steps:
       - name: Check out repository
@@ -39,6 +42,10 @@ jobs:
         run: |
           test -n "$EXPO_TOKEN" || { echo "::error::Add EXPO_TOKEN to repository Actions secrets."; exit 1; }
           test -n "$EAS_PROJECT_ID" || { echo "::error::Add EAS_PROJECT_ID to repository Actions secrets."; exit 1; }
+          if { [ -n "$EXPO_ASC_KEY_ID" ] || [ -n "$EXPO_ASC_ISSUER_ID" ] || [ -n "$EXPO_ASC_API_KEY_P8" ]; } && { [ -z "$EXPO_ASC_KEY_ID" ] || [ -z "$EXPO_ASC_ISSUER_ID" ] || [ -z "$EXPO_ASC_API_KEY_P8" ]; }; then
+            echo "::error::Set all three optional EXPO_ASC_* secrets together, or leave all three empty."
+            exit 1
+          fi
       - name: Install workspace dependencies
         run: npm install
       - name: Validate mobile project
@@ -49,7 +56,14 @@ jobs:
       - name: Build signed IPA on EAS
         working-directory: apps/mobile
         run: |
-          npx eas-cli@latest build --platform ios --profile "$PROFILE" --non-interactive --no-wait --json > "$RUNNER_TEMP/eas-build.json"
+          BUILD_ARGS=(build --platform ios --profile "$PROFILE" --non-interactive --no-wait --json)
+          if [ "$PROFILE" = "preview" ] && [ -n "$EXPO_ASC_KEY_ID" ]; then
+            printf "%s" "$EXPO_ASC_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+            export EXPO_ASC_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+            export EXPO_ASC_KEY_ID EXPO_ASC_ISSUER_ID
+            BUILD_ARGS+=(--refresh-ad-hoc-provisioning-profile)
+          fi
+          npx eas-cli@latest "${BUILD_ARGS[@]}" > "$RUNNER_TEMP/eas-build.json"
           node -e '
             const fs = require("node:fs");
             const raw = fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build.json", "utf8");
