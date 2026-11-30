@@ -1,11 +1,16 @@
 import { Body, Controller, Headers, Post, Get } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
+import { LoginDto, RegisterDto } from "../../common/dto/request.dto";
 
 @Controller("auth")
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
   @Get("me") async me(@Headers("authorization") header: string) { return { user: await this.auth.authenticate(header) }; }
-  @Post("register") register(@Body() body: { username?: string; password?: string; acceptedTerms?: boolean }) { return this.auth.register(body); }
-  @Post("login") login(@Body() body: { username?: string; password?: string }) { return this.auth.login(body); }
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post("register") register(@Body() body: RegisterDto) { return this.auth.register(body); }
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post("login") login(@Body() body: LoginDto) { return this.auth.login(body); }
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post("logout") logout(@Headers("authorization") header: string) { return this.auth.logout(header); }
 }
