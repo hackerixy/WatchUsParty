@@ -1,31 +1,38 @@
-# API preview
+# API and realtime protocol
 
-Base URL defaults to `http://localhost:3000`. Set `EXPO_PUBLIC_API_URL` in the mobile build and `JWT_SECRET` on the API server. The development fallback secret must never be used in production.
+Default local API: `http://localhost:3000`. Mobile builds must set `EXPO_PUBLIC_API_URL` to the deployed API origin. Production requires `DATABASE_URL`, a random `JWT_SECRET` of at least 32 characters, and an explicit `CORS_ORIGIN`.
+
+## Health
+- `GET /health` — database readiness probe.
+- `GET /health/live` — process liveness probe.
 
 ## Authentication
-- `POST /auth/register` — JSON: `{ "username": "name", "password": "at-least-10-chars", "acceptedTerms": true }`
-- `POST /auth/login` — JSON: `{ "username": "name", "password": "..." }`
-- `GET /auth/me` — returns the current token subject.
-- Successful responses include `accessToken` and a minimal user object.
+- `POST /auth/register` — `{ "username": "name", "password": "at-least-10-chars", "acceptedTerms": true }`
+- `POST /auth/login` — `{ "username": "name", "password": "..." }`
+- `GET /auth/me` — requires bearer token.
+- `POST /auth/logout` — revokes the current server-side session.
 
-Usernames are normalized to lowercase and limited to 3–20 ASCII letters, digits, and underscores. Passwords are hashed with scrypt and a random salt. Tokens currently expire after seven days.
+Usernames are lowercase and limited to 3–20 letters, digits, and underscores. Passwords are 10–128 characters and are hashed with scrypt and a random salt. Access tokens expire after seven days and are backed by revocable database sessions. Auth endpoints have tighter rate limits; the API also applies a global request limit and DTO validation.
 
 ## Parties
-Authenticated endpoints require `Authorization: Bearer <token>`.
+All routes except public discovery require `Authorization: Bearer <token>`.
 - `GET /parties/public`
-- `POST /parties` — JSON: `{ "name": "Movie night", "visibility": "PRIVATE" }`
-- `POST /parties/:id/join` — JSON: `{ "inviteCode": "..." }`; the path parameter accepts a party ID or private invite code.
+- `POST /parties` — `{ "name": "Movie night", "visibility": "PRIVATE" }`
+- `POST /parties/:id/join` — `{ "inviteCode": "..." }`; the path accepts a party ID or invite code.
 - `DELETE /parties/:id/leave`
-- `POST /parties/:id/lock` — JSON: `{ "locked": true }`
+- `POST /parties/:id/lock` — `{ "locked": true }`
 
-## Prototype limitations
-This is an in-memory MVP implementation, not a production backend. Accounts, tokens, parties, and memberships are not persisted; multiple API instances do not share state; refresh/revocation, rate limits, transactional capacity enforcement, robust DTO validation, audit logs, moderation, durable chat/playback history, and multi-instance state are not implemented. Socket.IO chat and playback relay exist, but are in-memory and are not a native media player. Do not expose this API publicly or use real user data until these controls are implemented and tested.
+Party membership is stored in PostgreSQL. A serializable transaction enforces the four-person capacity. Private invite codes are only returned in private-party responses.
 
-## Socket.IO preview
+## Socket.IO
+Connect to the API origin with `auth: { token }`. Complete the REST join first, then emit:
+- `clock:ping` — returns `{ serverTimeMs }` as an acknowledgement.
+- `party:join` — `{ partyId }`; server sends `party:state`, `chat:history`, and current `playback:state` / `media:source` if available.
+- `media:select` — host/admin only; `{ partyId, url, title? }`. Only public HTTPS URLs are accepted; direct MP4/HLS playback is supported by the native player.
+- `playback:command` — host/admin only; `{ partyId, action: "PLAY"|"PAUSE"|"SEEK"|"SET_RATE", positionMs?, playbackRate? }`.
+- `chat:send` — `{ partyId, message }`; 1–500 characters.
 
-Connect to the same API origin with Socket.IO and pass the access token in `auth: { token }`. After the REST join succeeds, emit:
-- `party:join` with `{ partyId }`
-- `playback:command` with `{ partyId, action, positionMs?, playbackRate?, mediaId? }`
-- `chat:send` with `{ partyId, message }`
+Server broadcasts `party:state`, `chat:history`, `chat:message`, `media:source`, `playback:state`, and `server:error`. Chat and playback state are persisted. Media URLs are persisted so a reconnecting member can restore the selected source; do not share URLs containing secrets or credentials.
 
-The server broadcasts `party:state`, `playback:state`, `chat:message`, and `server:error`. Playback revisions and chat currently live in process memory. The server relay is not yet a complete player: no media URLs are shared, no DRM is handled, and no AVPlayer/Media3 client exists. Do not assume frame-accurate or sub-500ms synchronization.
+## Known limitations
+No refresh-token flow, email verification/recovery, self-service account deletion, moderation/report/block system, multi-instance Redis Socket.IO adapter, provider-specific playlist/addon integrations, DRM OTT playback, or host-local-file streaming exists yet. The current four-person transaction, basic rate limiting, and server-authoritative relay are an MVP baseline, not a substitute for security review and load testing.
