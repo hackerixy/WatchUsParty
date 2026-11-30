@@ -46,6 +46,7 @@ export default function App(){
     setActiveParty(null);refresh();
   }
   async function logout(){try{await request("/auth/logout","POST");}catch{}if(activeParty)await leaveParty(activeParty.id);await SecureStore.deleteItemAsync("watchusparty.token");setToken(null);setUser(null);setParties([]);}
+  function deleteAccount(){Alert.alert("Delete account","This permanently deletes your account, hosted parties, memberships and chat history.",[{text:"Cancel",style:"cancel"},{text:"Delete account",style:"destructive",onPress:async()=>{try{await request("/auth/account","DELETE");}catch(e){setError(e instanceof Error?e.message:"Account deletion failed");return;}await SecureStore.deleteItemAsync("watchusparty.token");setToken(null);setUser(null);setParties([]);}}]);}
   return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content"/><ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
     <Text style={s.brand}>WATCHUS<Text style={s.brandAccent}>PARTY</Text></Text>
     {!token?<View style={s.panel}>
@@ -58,7 +59,7 @@ export default function App(){
       <Pressable disabled={busy||(mode==="register"&&!accepted)} onPress={authenticate} style={[s.button,(busy||(mode==="register"&&!accepted))&&s.disabled]}>{busy?<ActivityIndicator color="#fff"/>:<Text style={s.buttonText}>{mode==="login"?"Sign in":"Create account"}</Text>}</Pressable>
       <Pressable onPress={()=>{setMode(mode==="login"?"register":"login");setError("");}}><Text style={s.switch}>{mode==="login"?"New here? Create an account":"Already have an account? Sign in"}</Text></Pressable>
     </View>:activeParty?<PartyRoom party={activeParty} token={token} userId={user?.id??""} onLeave={()=>leaveParty(activeParty.id)}/>:<View>
-      <View style={s.row}><View><Text style={s.eyebrow}>YOUR SPACE</Text><Text style={s.title}>Hey{user?.username?" @"+user.username:""}.</Text></View><Pressable onPress={logout}><Text style={s.switch}>Sign out</Text></Pressable></View>
+      <View style={s.row}><View><Text style={s.eyebrow}>YOUR SPACE</Text><Text style={s.title}>Hey{user?.username?" @"+user.username:""}.</Text></View><View style={s.row}><Pressable onPress={deleteAccount}><Text style={s.error}>Delete account</Text></Pressable><Pressable onPress={logout}><Text style={s.switch}>Sign out</Text></Pressable></View></View>
       <View style={s.panel}><Text style={s.section}>Create a party</Text><TextInput value={partyName} onChangeText={setPartyName} placeholder="Party name" placeholderTextColor="#74798D" style={s.input}/>
         <View style={s.row}><Pressable onPress={()=>setVisibility("PRIVATE")} style={[s.choice,visibility==="PRIVATE"&&s.choiceOn]}><Text style={s.choiceText}>Private</Text></Pressable><Pressable onPress={()=>setVisibility("PUBLIC")} style={[s.choice,visibility==="PUBLIC"&&s.choiceOn]}><Text style={s.choiceText}>Public</Text></Pressable></View>
         <Pressable onPress={createParty} style={s.button}><Text style={s.buttonText}>Create party</Text></Pressable>
