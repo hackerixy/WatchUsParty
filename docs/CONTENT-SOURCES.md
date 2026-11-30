@@ -1,11 +1,18 @@
 # Content-source compatibility and limitations
 
-WatchUsParty synchronizes playback controls and metadata; it must not become a DRM circumvention or unauthorized redistribution service.
+WatchUsParty synchronizes playback and chat. It does not host media, grant subscriptions, bypass DRM, capture protected video, or redistribute third-party content.
 
-- **OTT services:** integrate only through official APIs/SDKs, approved second-screen capabilities, or deep links. Protected video cannot be captured, extracted, or relayed by this app.
-- **Stremio-style addons:** compatibility varies by addon, manifest, authentication model, and stream type. Treat each adapter as a separately reviewed integration.
-- **IPTV:** users may enter sources they are authorized to access. Live streams often cannot seek; Xtream/M3U support requires careful credential storage and provider-specific testing.
-- **Local files:** a file URI on one participant's phone is not available to other participants. Each viewer needs their own authorized copy unless a separate lawful host-streaming design is implemented.
-- **External player apps:** handoff can be useful, but precise synchronization may be unavailable.
+## Current MVP
+- The host can share a public HTTPS URL for an MP4 or HLS playlist (.m3u8).
+- Each participant's native iOS/Android player opens the URL directly on their own device.
+- The URL is stored with the party so reconnecting members can restore the selected source. Do not share URLs containing credentials, expiring private tokens, or other secrets.
+- The API does not download, proxy, rewrite, or inspect media bytes.
 
-Provider adapters are not implemented in this initial repository.
+## Planned adapters and constraints
+- **OTT services:** use official APIs/SDKs, approved second-screen capabilities, or deep links only. DRM-protected content cannot be extracted or relayed by this app.
+- **Stremio-style addons:** compatibility varies by addon manifest, auth model, catalog metadata, and stream type. Review each adapter independently; never fetch arbitrary addon URLs from the server without SSRF controls.
+- **IPTV M3U/Xtream:** users may enter sources they are authorized to access. Live channels often cannot seek; provider credentials require secure storage and provider-specific testing.
+- **Local files:** a file URI on one participant's phone is not available to other participants. Each viewer needs their own authorized copy unless a separate lawful host-streaming architecture is designed.
+- **External player apps:** handoff can be useful, but precise synchronization may not be available.
+
+No IPTV, Xtream, Stremio/Nuvio addon, OTT provider, or local file picker adapter is implemented yet.
