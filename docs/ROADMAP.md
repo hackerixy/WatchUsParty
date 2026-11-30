@@ -19,12 +19,12 @@
 ## Stage 3 — synchronized player
 - [ ] Native iOS AVPlayer and Android Media3 integration.
 - [x] Authenticated Socket.IO room gateway, host/admin playback command relay, and revisioned in-memory state.
-- [ ] Persistent playback state, clock-offset estimation, drift correction, buffering/rejoin state, and mobile socket integration.
+- [x] Mobile socket integration for room state, chat, and playback relay controls.\n- [ ] Persistent playback state, clock-offset estimation, drift correction, buffering/rejoin state, and native media-player integration.
 - [ ] Seek controls, speed, audio and subtitle selection where supported by the source.
 
 ## Stage 4 — social and safety
 - [x] Authenticated Socket.IO chat send/relay with 500-character message limit.
-- [ ] Mobile chat UI, reactions, mute/kick/ban, report/block, host transfer.
+- [x] Mobile live-chat UI and host playback relay controls.\n- [ ] Reactions, mute/kick/ban, report/block, host transfer.
 - [ ] Rate limits, moderation audit trail, abuse handling.
 
 ## Stage 5 — integrations and release
