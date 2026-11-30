@@ -8,6 +8,7 @@
 - Private parties require invite codes; socket commands require an authenticated, joined member.
 - Playback commands and media selection are restricted to host/admin roles.
 - Party capacity is enforced with a serializable PostgreSQL transaction.
+- Hosts/admins can kick; hosts can ban and delegate admin role. User blocks prevent future joins to rooms containing either blocked party. Reports are stored for moderation review. Socket chat/reaction/playback/media/moderation events have per-connection throttles.
 - Request DTO validation, global/route-specific HTTP throttling, Helmet headers, and production dependency audit are enabled.
 - Chat, media selection, playback state, parties, and sessions are persisted in PostgreSQL.
 
