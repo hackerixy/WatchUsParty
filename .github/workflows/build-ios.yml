@@ -1,0 +1,86 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "production = App Store/TestFlight IPA; preview = ad-hoc IPA for registered devices"
+        required: true
+        type: choice
+        options:
+          - production
+          - preview
+        default: production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-ios:
+    name: Build signed iOS IPA with EAS
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Validate required GitHub secrets
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "::error::Add EXPO_TOKEN to repository Actions secrets."; exit 1; }
+          test -n "$EAS_PROJECT_ID" || { echo "::error::Add EAS_PROJECT_ID to repository Actions secrets."; exit 1; }
+      - name: Install workspace dependencies
+        run: npm install
+      - name: Validate mobile project
+        working-directory: apps/mobile
+        run: |
+          npx expo-doctor
+          npx expo config --type public
+      - name: Build signed IPA on EAS
+        working-directory: apps/mobile
+        run: |
+          npx eas-cli@latest build --platform ios --profile "$PROFILE" --non-interactive --wait --json > "$RUNNER_TEMP/eas-build.json"
+          node -e '
+            const fs = require("node:fs");
+            const value = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build.json", "utf8"));
+            const build = Array.isArray(value) ? value[0] : value;
+            const id = build?.id || build?.build?.id;
+            if (!id) throw new Error("EAS did not return a build ID: " + JSON.stringify(value));
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/build-id.txt", id);
+          '
+          BUILD_ID="$(cat "$RUNNER_TEMP/build-id.txt")"
+          npx eas-cli@latest build:view "$BUILD_ID" --json > "$RUNNER_TEMP/eas-build-view.json"
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/eas-build-view.json", "utf8"));
+            const candidates = [
+              data?.artifacts?.applicationArchive?.url,
+              data?.artifacts?.applicationArchive?.buildUrl,
+              data?.artifacts?.buildUrl,
+              data?.build?.artifacts?.applicationArchive?.url,
+              data?.build?.artifacts?.applicationArchive?.buildUrl
+            ].filter(Boolean);
+            const url = candidates[0];
+            if (!url) throw new Error("No application archive URL in EAS build details: " + JSON.stringify(data));
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/ipa-url.txt", url);
+          '
+          curl --fail --location --retry 3 "$(cat "$RUNNER_TEMP/ipa-url.txt")" --output WatchUsParty.ipa
+          test -s WatchUsParty.ipa
+          echo "EAS_BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WatchUsParty-iOS-${{ inputs.profile }}-${{ github.run_number }}
+          path: apps/mobile/WatchUsParty.ipa
+          if-no-files-found: error
+          retention-days: 14
