@@ -23,10 +23,23 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - watchusparty-redis:/data
+  migrate:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      target: build
+    environment:
+      DATABASE_URL: postgresql://watchus:watchus_dev_only@postgres:5432/watchusparty?schema=public
+    command: ["npm", "--workspace", "@watchusparty/api", "run", "db:migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
   api:
     build:
       context: ..
       dockerfile: infra/Dockerfile
+      target: runtime
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -37,8 +50,8 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 volumes:
   watchusparty-postgres:
   watchusparty-redis:
