@@ -27,6 +27,17 @@ model User {
   memberships    PartyMember[]
   hostedParties  Party[]       @relation("PartyHost")
   chatMessages   ChatMessage[]
+  sessions       Session[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
 }
 
 model Party {
