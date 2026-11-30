@@ -6,23 +6,48 @@ import { PartiesService } from "./parties.service";
 import { PrismaService } from "../../database/prisma.service";
 
 type User = { id: string; username: string };
+type SocketData = { user?: User; authHeader?: string; limits?: Record<string, number[]> };
 type Playback = { partyId: string; revision: number; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; mediaId: string; positionMs: number; playing: boolean; playbackRate: number; serverTimestampMs: number; changedBy: string };
 @WebSocketGateway({ cors: { origin: process.env.CORS_ORIGIN?.split(",") ?? ["http://localhost:8081"] } })
 export class WatchPartyGateway implements OnGatewayConnection {
   @WebSocketServer() server!: Server;
   constructor(private readonly auth: AuthService, private readonly parties: PartiesService, private readonly prisma: PrismaService) {}
   async handleConnection(client: Socket) {
+    const raw = client.handshake.auth?.token ?? client.handshake.headers.authorization;
+    const header = typeof raw === "string" && raw.startsWith("Bearer ") ? raw : "Bearer " + String(raw ?? "");
+    (client.data as SocketData).authHeader = header;
     try {
-      const raw = client.handshake.auth?.token ?? client.handshake.headers.authorization;
-      const header = typeof raw === "string" && raw.startsWith("Bearer ") ? raw : "Bearer " + String(raw ?? "");
-      (client.data as { user?: User }).user = await this.auth.authenticate(header);
+      (client.data as SocketData).user = await this.auth.authenticate(header);
+      const authTimer = setInterval(() => { void this.currentUser(client); }, 30_000);
+      client.once("disconnect", () => clearInterval(authTimer));
     } catch { client.disconnect(true); }
+  }
+  private async currentUser(client: Socket): Promise<User | undefined> {
+    const data = client.data as SocketData;
+    if (!data.authHeader) return undefined;
+    try {
+      const user = await this.auth.authenticate(data.authHeader);
+      data.user = user;
+      return user;
+    } catch {
+      client.disconnect(true);
+      return undefined;
+    }
+  }
+  private allowEvent(client: Socket, event: string, limit: number, windowMs: number) {
+    const data = client.data as SocketData;
+    const now = Date.now();
+    const recent = (data.limits?.[event] ?? []).filter(time => now - time < windowMs);
+    if (recent.length >= limit) return false;
+    recent.push(now);
+    data.limits = { ...(data.limits ?? {}), [event]: recent };
+    return true;
   }
   @SubscribeMessage("clock:ping")
   clockPing() { return { serverTimeMs: Date.now() }; }
   @SubscribeMessage("party:join")
   async join(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string }) {
-    const user = (client.data as { user?: User }).user;
+    const user = await this.currentUser(client);
     const partyId = body?.partyId;
     if (!user || !partyId || !(await this.parties.isMember(partyId, user.id))) {
       client.emit("server:error", { code: "FORBIDDEN", message: "Join the party through the API before connecting." });
@@ -44,6 +69,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
   @SubscribeMessage("media:select")
   async selectMedia(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; url: string; title?: string }) {
     const user = (client.data as { user?: User }).user;
+    if (!this.allowEvent(client, "media:select", 5, 60_000)) { client.emit("server:error", { code: "RATE_LIMITED", message: "Too many media selection attempts." }); return { ok: false }; }
     if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.canControl(body.partyId, user.id))) {
       client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can select media." });
       return { ok: false };
@@ -68,6 +94,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
       client.emit("server:error", { code: "FORBIDDEN", message: "Only a joined host or admin can control playback." });
       return { ok: false };
     }
+    if (!this.allowEvent(client, "playback:command", 20, 5_000)) { client.emit("server:error", { code: "RATE_LIMITED", message: "Playback commands are being sent too quickly." }); return { ok: false }; }
     if (!["PLAY", "PAUSE", "SEEK", "SET_RATE"].includes(body.action)) {
       client.emit("server:error", { code: "INVALID_ACTION", message: "Unsupported playback action." });
       return { ok: false };
@@ -96,6 +123,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
       client.emit("server:error", { code: "FORBIDDEN", message: "Join the party before sending chat." });
       return { ok: false };
     }
+    if (!this.allowEvent(client, "chat:send", 6, 10_000)) { client.emit("server:error", { code: "RATE_LIMITED", message: "Slow down before sending another message." }); return { ok: false }; }
     const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!message || message.length > 500) {
       client.emit("server:error", { code: "INVALID_MESSAGE", message: "Chat messages must contain 1–500 characters." });
