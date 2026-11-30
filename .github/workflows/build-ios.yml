@@ -10,7 +10,7 @@ on:
         options:
           - production
           - preview
-        default: production
+        default: preview
 
 permissions:
   contents: read
