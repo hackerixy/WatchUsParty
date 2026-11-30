@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import * as DocumentPicker from "expo-document-picker";
 import { io } from "socket.io-client";
 import type { Socket } from "socket.io-client";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -85,6 +86,7 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
   const [audioTracks,setAudioTracks]=useState<AudioTrack[]>([]);
   const [subtitleTracks,setSubtitleTracks]=useState<SubtitleTrack[]>([]);
   const [currentTime,setCurrentTime]=useState(0);
+  const [localFileRequired,setLocalFileRequired]=useState(false);
   const [members,setMembers]=useState<Member[]>(party.members);
   const [messages,setMessages]=useState<ChatMessage[]>([]);
   const [draft,setDraft]=useState("");
@@ -101,7 +103,8 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
     socket.on("party:state",(state:{members:Member[]})=>setMembers(state.members));
     socket.on("chat:history",(history:ChatMessage[])=>setMessages(history.slice(-50)));
     socket.on("chat:message",(message:ChatMessage)=>setMessages(current=>[...current.slice(-49),message]));
-    socket.on("media:source",(source:{url:string;title:string})=>{setMediaUrl(source.url);setMediaTitle(source.title);setPlayerError("");void player.replaceAsync(source.url).then(()=>{const state=playbackRef.current;if(state){const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}}).catch(()=>setPlayerError("This media URL could not be opened by the device player."));});
+    socket.on("media:local",(source:{title:string})=>{setMediaTitle(source.title);setMediaUrl("");setLocalFileRequired(true);setPlayerError("");});
+    socket.on("media:source",(source:{url:string;title:string})=>{setLocalFileRequired(false);setMediaUrl(source.url);setMediaTitle(source.title);setPlayerError("");void player.replaceAsync(source.url).then(()=>{const state=playbackRef.current;if(state){const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}}).catch(()=>setPlayerError("This media URL could not be opened by the device player."));});
     socket.on("playback:state",(state:PlaybackState)=>{playbackRef.current=state;setPlayback(state);const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;try{if(Math.abs(player.currentTime-target)>0.65)player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}catch{}});
     socket.on("server:error",(event:{message:string})=>setError(event.message));
     socket.on("connect_error",()=>setError("Could not connect to the party server."));
@@ -109,13 +112,15 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
   },[party.id,token,player]);
   useEffect(()=>{if(!playback)return;const timer=setInterval(()=>{const elapsed=playback.playing?Math.max(0,Date.now()-clockOffsetMs.current-playback.serverTimestampMs)/1000:0;const target=playback.positionMs/1000+elapsed*playback.playbackRate;const drift=target-player.currentTime;try{if(Math.abs(drift)>1.25)player.currentTime=target;else if(playback.playing)player.playbackRate=Math.max(0.5,Math.min(2,playback.playbackRate+drift*0.025));else player.playbackRate=playback.playbackRate;}catch{}},2000);return()=>clearInterval(timer);},[playback,player]);
   function send(){const message=draft.trim();if(!message)return;socketRef.current?.emit("chat:send",{partyId:party.id,message});setDraft("");}
-  function loadMedia(){const value=mediaUrl.trim();if(!/^https:\/\//i.test(value)){setPlayerError("Enter a public HTTPS MP4 or HLS (.m3u8) URL.");return;}socketRef.current?.emit("media:select",{partyId:party.id,url:value,title:mediaTitle||"Shared stream"});}
+  async function pickLocalVideo(){try{const result=await DocumentPicker.getDocumentAsync({type:"video/*",copyToCacheDirectory:true});if(result.canceled)return;const asset=result.assets[0];await player.replaceAsync(asset.uri);setMediaTitle(asset.name);setLocalFileRequired(false);setPlayerError("");if(members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN")))socketRef.current?.emit("media:select-local",{partyId:party.id,title:asset.name});}catch(e){setPlayerError(e instanceof Error?e.message:"Could not open the selected video.");}}
+  function loadMedia(){const value=mediaUrl.trim();if(!/^https:\/\//i.test(value)){setPlayerError("Enter a public HTTPS MP4 or HLS (.m3u8) URL.");return;}setLocalFileRequired(false);socketRef.current?.emit("media:select",{partyId:party.id,url:value,title:mediaTitle||"Shared stream"});}
   function command(action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE",positionMs?:number,rate?:number){socketRef.current?.emit("playback:command",{partyId:party.id,action,positionMs:positionMs??Math.max(0,Math.floor(player.currentTime*1000)),playbackRate:rate??player.playbackRate});}
   const clock=currentTime||((playback?.positionMs??0)/1000);
   return <View>
     <View style={s.row}><View style={{flex:1}}><Text style={s.eyebrow}>PARTY LOBBY</Text><Text style={s.title}>{party.name}</Text></View><Pressable onPress={onLeave}><Text style={s.switch}>Leave</Text></Pressable></View>
     <View style={s.panel}><Text style={s.section}>Synchronized player</Text><VideoView player={player} style={s.video} contentFit="contain" nativeControls={false} allowsPictureInPicture fullscreenOptions={{enable:true}}/>
-      {members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN"))&&<><TextInput value={mediaTitle} onChangeText={setMediaTitle} placeholder="Media title (optional)" placeholderTextColor="#74798D" style={s.input}/><TextInput value={mediaUrl} onChangeText={setMediaUrl} placeholder="Public HTTPS MP4 / HLS URL" placeholderTextColor="#74798D" autoCapitalize="none" autoCorrect={false} style={s.input}/><Pressable style={s.button} onPress={loadMedia}><Text style={s.buttonText}>Load and share stream</Text></Pressable></>}
+      {members.some(m=>m.userId===userId&&(m.role==="HOST"||m.role==="ADMIN"))&&<><TextInput value={mediaTitle} onChangeText={setMediaTitle} placeholder="Media title (optional)" placeholderTextColor="#74798D" style={s.input}/><TextInput value={mediaUrl} onChangeText={setMediaUrl} placeholder="Public HTTPS MP4 / HLS URL" placeholderTextColor="#74798D" autoCapitalize="none" autoCorrect={false} style={s.input}/><Pressable style={s.button} onPress={loadMedia}><Text style={s.buttonText}>Load and share stream</Text></Pressable><Pressable style={s.choice} onPress={pickLocalVideo}><Text style={s.choiceText}>Choose local video & share</Text></Pressable></>}
+      {localFileRequired&&<View><Text style={s.note}>The host selected a local file. Choose the same video from your own device to watch in sync.</Text><Pressable style={s.button} onPress={pickLocalVideo}><Text style={s.buttonText}>Choose matching local video</Text></Pressable></View>}
       {!!playerError&&<Text style={s.error}>{playerError}</Text>}
       <Text style={s.note}>{mediaTitle||"No shared source selected"} · {playback?.playing?"Playing":"Paused"} · {Math.floor(clock/60)}:{String(Math.floor(clock%60)).padStart(2,"0")} · {playback?.playbackRate??1}×</Text>
       <View style={s.row}><Pressable style={s.choice} onPress={()=>command("SEEK",Math.max(0,Math.floor(player.currentTime*1000)-10000))}><Text style={s.choiceText}>−10s</Text></Pressable><Pressable style={s.choice} onPress={()=>command(playback?.playing?"PAUSE":"PLAY")}><Text style={s.choiceText}>{playback?.playing?"Pause":"Play"}</Text></Pressable><Pressable style={s.choice} onPress={()=>command("SEEK",Math.floor(player.currentTime*1000)+10000)}><Text style={s.choiceText}>+10s</Text></Pressable></View>
