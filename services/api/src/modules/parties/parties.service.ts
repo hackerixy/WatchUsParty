@@ -23,5 +23,5 @@ export class PartiesService {
   }
   leave(user:{id:string},id:string){const p=this.parties.get(id);if(!p)throw new NotFoundException("Party not found.");p.members=p.members.filter(m=>m.userId!==user.id);if(!p.members.length||p.hostId===user.id)this.parties.delete(id);return {ok:true};}
   setLock(user:{id:string},id:string,locked:boolean){const p=this.parties.get(id);if(!p)throw new NotFoundException("Party not found.");if(p.hostId!==user.id)throw new ForbiddenException("Only the host can lock a party.");p.locked=locked;return this.view(p);}
-  private view(p:Party){return {id:p.id,name:p.name,visibility:p.visibility,inviteCode:p.visibility==="PRIVATE"?p.inviteCode:undefined,createdAt:p.createdAt,locked:p.locked,members:p.members};}
+  isMember(partyId:string,userId:string){return this.parties.get(partyId)?.members.some(m=>m.userId===userId)??false;}\n  members(partyId:string){return this.parties.get(partyId)?.members??[];}\n  private view(p:Party){return {id:p.id,name:p.name,visibility:p.visibility,inviteCode:p.visibility==="PRIVATE"?p.inviteCode:undefined,createdAt:p.createdAt,locked:p.locked,members:p.members};}
 }
