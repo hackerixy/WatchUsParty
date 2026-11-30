@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: watchus
+      POSTGRES_PASSWORD: watchus_dev_only
+      POSTGRES_DB: watchusparty
+    ports:
+      - "5432:5432"
+    volumes:
+      - watchusparty-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U watchus -d watchusparty"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - watchusparty-redis:/data
+volumes:
+  watchusparty-postgres:
+  watchusparty-redis:
