@@ -10,10 +10,11 @@ The repository includes `.github/workflows/build-ios.yml`. It is manually trigge
 3. In GitHub repository Settings → Secrets and variables → Actions, add:
    - `EXPO_TOKEN`: Expo access token with permission to build this project.
    - `EAS_PROJECT_ID`: UUID from the linked Expo project.
+   - Optional for automatic ad-hoc profile refresh on preview builds: `EXPO_ASC_KEY_ID`, `EXPO_ASC_ISSUER_ID`, and `EXPO_ASC_API_KEY_P8` (the complete App Store Connect API `.p8` private-key contents). Set all three or none; never commit the key.
 4. In the Expo project, configure EAS environment variables:
    - `EXPO_PUBLIC_API_URL` in both `preview` and `production`, pointing to the deployed HTTPS API.
 5. Configure Apple signing credentials once. An Apple Developer Program membership is required for signed device builds. Run `npx eas-cli@latest credentials:configure-build -p ios -e production` from `apps/mobile` and follow the Apple credential setup. EAS must have a valid distribution certificate and provisioning profile.
-6. For the `preview` ad-hoc profile, register the target iPhone/iPad UDID with `npx eas-cli@latest device:create` and configure the preview credentials.
+6. For the `preview` ad-hoc profile, register the target iPhone/iPad UDID with `npx eas-cli@latest device:create`. If the optional App Store Connect API-key secrets are configured, the GitHub workflow refreshes the ad-hoc provisioning profile automatically. Otherwise, refresh/update the Expo-managed profile interactively once after device registration before relying on non-interactive CI builds; EAS otherwise reuses the last valid profile and may omit newly added devices.
 
 Never put the Expo token, Apple private keys, provisioning profiles, or backend secrets in Git.
 
