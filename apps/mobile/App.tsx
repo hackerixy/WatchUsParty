@@ -17,7 +17,7 @@ export default function App(){
     if(!response.ok)throw new Error(data.message??"Request failed");return data;
   }
   useEffect(()=>{(async()=>{const saved=await SecureStore.getItemAsync("watchusparty.token");if(saved){setToken(saved);}})();},[]);
-  useEffect(()=>{if(token)refresh();},[token]);
+  useEffect(()=>{if(token){(async()=>{try{const me=await request("/auth/me","GET",undefined,token);setUser(me.user);await refresh();}catch(e){setError(e instanceof Error?e.message:"Session expired");}})();}},[token]);
   async function refresh(){try{setParties(await request("/parties/public"));}catch(e){setError(e instanceof Error?e.message:"Unable to load parties");}}
   async function authenticate(){
     setBusy(true);setError("");
