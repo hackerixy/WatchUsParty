@@ -9,7 +9,7 @@ import { PrismaService } from "../../database/prisma.service";
 type User = { id: string; username: string };
 type SocketData = { user?: User; authHeader?: string; limits?: Record<string, number[]> };
 function isBlockedMediaHost(hostname: string) {
-  const host = hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  const host = (hostname.startsWith("[") ? hostname.slice(1, -1) : hostname).toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
   const version = isIP(host);
   if (version === 4) {
