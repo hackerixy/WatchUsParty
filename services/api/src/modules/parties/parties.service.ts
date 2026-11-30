@@ -15,7 +15,7 @@ export class PartiesService {
   }
   list(){return [...this.parties.values()].filter(p=>p.visibility==="PUBLIC").map(p=>this.view(p));}
   join(user:{id:string;username:string},id:string,code?:string){
-    const p=this.parties.get(id); if(!p) throw new NotFoundException("Party not found.");
+    const p=this.parties.get(id) ?? [...this.parties.values()].find(x=>x.inviteCode===id.toUpperCase()); if(!p) throw new NotFoundException("Party not found.");
     if(p.visibility==="PRIVATE" && p.inviteCode!==code?.toUpperCase()) throw new ForbiddenException("A valid invite code is required.");
     if(p.locked && p.hostId!==user.id) throw new ForbiddenException("This party is locked.");
     if(!p.members.some(m=>m.userId===user.id)){if(p.members.length>=4) throw new ConflictException("Party is full (maximum 4 people).");p.members.push({userId:user.id,username:user.username,role:"MEMBER",joinedAt:new Date().toISOString()});}
