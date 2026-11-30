@@ -7,7 +7,7 @@
     "dev:api": "npm --workspace @watchusparty/api run start:dev",
     "dev:mobile": "npm --workspace @watchusparty/mobile run start",
     "build:api": "npm --workspace @watchusparty/api run build",
-    "typecheck": "npm --workspaces run typecheck"
+    "typecheck": "npm --workspace @watchusparty/api run typecheck && npm --workspace @watchusparty/mobile run typecheck"
   },
   "engines": { "node": ">=22.13.0" }
 }
