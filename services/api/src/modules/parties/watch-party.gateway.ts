@@ -154,6 +154,19 @@ export class WatchPartyGateway implements OnGatewayConnection {
     this.server.to(body.partyId).emit("playback:state", state);
     return { ok: true, revision: state.revision };
   }
+  @SubscribeMessage("party:lock")
+  async lockParty(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; locked: boolean }) {
+    const actor = await this.currentUser(client);
+    if (!actor || !body?.partyId || typeof body.locked !== "boolean" || !client.rooms.has(body.partyId)) return { ok: false };
+    try {
+      const party = await this.parties.setLock(actor, body.partyId, body.locked);
+      this.server.to(body.partyId).emit("party:state", { partyId: body.partyId, members: party.members, locked: party.locked });
+      return { ok: true, locked: party.locked };
+    } catch (error) {
+      client.emit("server:error", { code: "LOCK_FAILED", message: error instanceof Error ? error.message : "Could not update room lock." });
+      return { ok: false };
+    }
+  }
   @SubscribeMessage("member:kick")
   async kickMember(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; userId: string }) {
     const actor = await this.currentUser(client);
