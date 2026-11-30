@@ -23,6 +23,22 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - watchusparty-redis:/data
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_PORT: 3000
+      DATABASE_URL: postgresql://watchus:watchus_dev_only@postgres:5432/watchusparty?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the environment}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8081}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   watchusparty-postgres:
   watchusparty-redis:
