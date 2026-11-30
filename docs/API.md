@@ -4,7 +4,7 @@ Base URL defaults to `http://localhost:3000`. Set `EXPO_PUBLIC_API_URL` in the m
 
 ## Authentication
 - `POST /auth/register` — JSON: `{ "username": "name", "password": "at-least-10-chars", "acceptedTerms": true }`
-- `POST /auth/login` — JSON: `{ "username": "name", "password": "..." }`
+- `POST /auth/login` — JSON: `{ "username": "name", "password": "..." }`\n- `GET /auth/me` — returns the current token subject.
 - Successful responses include `accessToken` and a minimal user object.
 
 Usernames are normalized to lowercase and limited to 3–20 ASCII letters, digits, and underscores. Passwords are hashed with scrypt and a random salt. Tokens currently expire after seven days.
@@ -18,7 +18,7 @@ Authenticated endpoints require `Authorization: Bearer <token>`.
 - `POST /parties/:id/lock` — JSON: `{ "locked": true }`
 
 ## Prototype limitations
-This is an in-memory MVP implementation, not a production backend. Accounts, tokens, parties, and memberships are not persisted; multiple API instances do not share state; refresh/revocation, rate limits, transactional capacity enforcement, robust validation, audit logs, chat, Socket.IO authorization, and playback synchronization are not implemented. Do not expose this API publicly or use real user data until these controls are implemented and tested.
+This is an in-memory MVP implementation, not a production backend. Accounts, tokens, parties, and memberships are not persisted; multiple API instances do not share state; refresh/revocation, rate limits, transactional capacity enforcement, robust DTO validation, audit logs, moderation, durable chat/playback history, and multi-instance state are not implemented. Socket.IO chat and playback relay exist, but are in-memory and are not a native media player. Do not expose this API publicly or use real user data until these controls are implemented and tested.
 
 ## Socket.IO preview
 
