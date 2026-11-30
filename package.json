@@ -2,12 +2,20 @@
   "name": "watchusparty",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/*", "services/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:api": "npm --workspace @watchusparty/api run start:dev",
     "dev:mobile": "npm --workspace @watchusparty/mobile run start",
     "build:api": "npm --workspace @watchusparty/api run build",
-    "typecheck": "npm --workspace @watchusparty/api run typecheck && npm --workspace @watchusparty/mobile run typecheck"
+    "typecheck": "npm --workspace @watchusparty/api run typecheck && npm --workspace @watchusparty/mobile run typecheck",
+    "db:migrate": "npm --workspace @watchusparty/api run db:migrate",
+    "db:generate": "npm --workspace @watchusparty/api run db:generate"
   },
-  "engines": { "node": ">=22.13.0" }
+  "engines": {
+    "node": ">=22.13.0"
+  }
 }
