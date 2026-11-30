@@ -4,7 +4,7 @@ Watch together, wherever you are.
 
 WatchUsParty is a cross-platform watch-party application project. The initial repository establishes the monorepo, shared event contracts, backend foundation, mobile shell, local infrastructure, and delivery documentation.
 
- > **Status: experimental MVP / not production-ready.** A basic registration/login API, party creation/join endpoints, and mobile account/lobby screens now exist. User and party records are in process memory only. Playback synchronization, chat, provider integrations, moderation, persistence, and production security are not complete. Do not use real user data or deploy publicly.
+ > **Status: experimental MVP / not production-ready.** A basic registration/login API, party lifecycle, Socket.IO chat/playback relay, and mobile account/lobby/chat screens now exist. User, party, chat, and playback records are in process memory only. Native media playback, drift correction, provider integrations, moderation, persistence, and production security are not complete. Do not use real user data or deploy publicly.
 
 ## Product goals
 - iOS and Android clients.
