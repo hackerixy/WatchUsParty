@@ -48,6 +48,8 @@ model Party {
   hostId      String
   host        User           @relation("PartyHost", fields: [hostId], references: [id], onDelete: Cascade)
   locked      Boolean        @default(false)
+  mediaUrl    String?
+  mediaTitle  String?
   createdAt   DateTime       @default(now())
   members     PartyMember[]
   messages    ChatMessage[]
