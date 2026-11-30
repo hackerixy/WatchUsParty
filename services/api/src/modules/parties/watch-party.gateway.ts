@@ -154,6 +154,59 @@ export class WatchPartyGateway implements OnGatewayConnection {
     this.server.to(body.partyId).emit("playback:state", state);
     return { ok: true, revision: state.revision };
   }
+  @SubscribeMessage("member:kick")
+  async kickMember(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; userId: string }) {
+    const actor = await this.currentUser(client);
+    if (!actor || !body?.partyId || !body.userId || !client.rooms.has(body.partyId) || !this.allowEvent(client, "member:kick", 5, 60_000)) return { ok: false };
+    try {
+      await this.parties.kick(actor, body.partyId, body.userId);
+      const sockets = await this.server.in(body.partyId).fetchSockets();
+      for (const socket of sockets) {
+        if ((socket.data as SocketData).user?.id === body.userId) {
+          socket.emit("party:removed", { message: "You were removed from this party." });
+          await socket.leave(body.partyId);
+        }
+      }
+      this.server.to(body.partyId).emit("party:state", { partyId: body.partyId, members: await this.parties.members(body.partyId) });
+      return { ok: true };
+    } catch (error) {
+      client.emit("server:error", { code: "MODERATION_FAILED", message: error instanceof Error ? error.message : "Could not remove member." });
+      return { ok: false };
+    }
+  }
+  @SubscribeMessage("member:ban")
+  async banMember(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; userId: string; reason?: string }) {
+    const actor = await this.currentUser(client);
+    if (!actor || !body?.partyId || !body.userId || !client.rooms.has(body.partyId) || !this.allowEvent(client, "member:ban", 5, 60_000)) return { ok: false };
+    try {
+      await this.parties.ban(actor, body.partyId, body.userId, body.reason);
+      const sockets = await this.server.in(body.partyId).fetchSockets();
+      for (const socket of sockets) {
+        if ((socket.data as SocketData).user?.id === body.userId) {
+          socket.emit("party:removed", { message: "You were banned from this party." });
+          await socket.leave(body.partyId);
+        }
+      }
+      this.server.to(body.partyId).emit("party:state", { partyId: body.partyId, members: await this.parties.members(body.partyId) });
+      return { ok: true };
+    } catch (error) {
+      client.emit("server:error", { code: "MODERATION_FAILED", message: error instanceof Error ? error.message : "Could not ban member." });
+      return { ok: false };
+    }
+  }
+  @SubscribeMessage("member:role")
+  async setMemberRole(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; userId: string; role: "ADMIN" | "MEMBER" }) {
+    const actor = await this.currentUser(client);
+    if (!actor || !body?.partyId || !body.userId || !client.rooms.has(body.partyId) || !["ADMIN", "MEMBER"].includes(body.role) || !this.allowEvent(client, "member:role", 5, 60_000)) return { ok: false };
+    try {
+      await this.parties.setMemberRole(actor, body.partyId, body.userId, body.role);
+      this.server.to(body.partyId).emit("party:state", { partyId: body.partyId, members: await this.parties.members(body.partyId) });
+      return { ok: true };
+    } catch (error) {
+      client.emit("server:error", { code: "MODERATION_FAILED", message: error instanceof Error ? error.message : "Could not change role." });
+      return { ok: false };
+    }
+  }
   @SubscribeMessage("reaction:send")
   async reaction(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; emoji: string }) {
     const user = await this.currentUser(client);
