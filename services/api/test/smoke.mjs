@@ -50,10 +50,12 @@ try {
   const party = partyResult.data;
   assert.ok(party.inviteCode);
 
+  let expectedMembers = 1;
   for (const member of [memberA, memberB, memberC]) {
     const joined = await request(`/parties/${party.id}/join`, "POST", member.accessToken, { inviteCode: party.inviteCode });
     assert.equal(joined.status, 201, JSON.stringify(joined.data));
-    assert.equal(joined.data.members.length, 4);
+    expectedMembers += 1;
+    assert.equal(joined.data.members.length, expectedMembers);
   }
   const full = await request(`/parties/${party.id}/join`, "POST", outsider.accessToken, { inviteCode: party.inviteCode });
   assert.equal(full.status, 409, JSON.stringify(full.data));
