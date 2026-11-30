@@ -19,3 +19,20 @@ export class JoinPartyDto {
 export class LockPartyDto {
   @IsBoolean() locked!: boolean;
 }
+
+export class BlockUserDto {
+  @IsString() @Length(1, 64) blockedUserId!: string;
+}
+export class ReportUserDto {
+  @IsString() @Length(1, 64) reportedUserId!: string;
+  @IsString() @Length(5, 500) reason!: string;
+}
+export class ModerateMemberDto {
+  @IsString() @Length(1, 64) userId!: string;
+}
+export class BanMemberDto extends ModerateMemberDto {
+  @IsOptional() @IsString() @Length(0, 300) reason?: string;
+}
+export class SetMemberRoleDto extends ModerateMemberDto {
+  @IsIn(["ADMIN", "MEMBER"]) role!: "ADMIN" | "MEMBER";
+}
