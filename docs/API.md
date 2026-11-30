@@ -4,7 +4,8 @@ Base URL defaults to `http://localhost:3000`. Set `EXPO_PUBLIC_API_URL` in the m
 
 ## Authentication
 - `POST /auth/register` — JSON: `{ "username": "name", "password": "at-least-10-chars", "acceptedTerms": true }`
-- `POST /auth/login` — JSON: `{ "username": "name", "password": "..." }`\n- `GET /auth/me` — returns the current token subject.
+- `POST /auth/login` — JSON: `{ "username": "name", "password": "..." }`
+- `GET /auth/me` — returns the current token subject.
 - Successful responses include `accessToken` and a minimal user object.
 
 Usernames are normalized to lowercase and limited to 3–20 ASCII letters, digits, and underscores. Passwords are hashed with scrypt and a random salt. Tokens currently expire after seven days.
