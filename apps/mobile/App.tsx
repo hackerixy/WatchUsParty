@@ -46,7 +46,7 @@ export default function App(){
     try{const p=await request("/parties/"+id+"/join","POST",{inviteCode:code});setActiveParty(p);setInvite("");}
     catch(e){setError(e instanceof Error?e.message:"Could not join party");}
   }
-  useEffect(()=>{const accept=(url:string|null)=>{if(url&&url.startsWith("watchusparty://party/"))setPendingLink(url);};void Linking.getInitialURL().then(accept);const sub=Linking.addEventListener("url",event=>accept(event.url));return()=>sub.remove();},[]);
+  useEffect(()=>{const accept=(url:string|null|undefined)=>{if(url&&url.startsWith("watchusparty://party/"))setPendingLink(url);};void Linking.getInitialURL().then(accept);const sub=Linking.addEventListener("url",event=>accept(event.url));return()=>sub.remove();},[]);
   useEffect(()=>{if(!token||!pendingLink)return;try{const parsed=new URL(pendingLink);const id=parsed.pathname.replace(/^\/+/, "");const code=parsed.searchParams.get("inviteCode")??undefined;if(id)void joinParty(id,code);}catch{}setPendingLink(null);},[token,pendingLink]);
   async function leaveParty(partyId:string){
     try{await request("/parties/"+partyId+"/leave","DELETE");}catch(e){setError(e instanceof Error?e.message:"Could not leave party");}
