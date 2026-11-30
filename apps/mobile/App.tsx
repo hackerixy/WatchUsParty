@@ -74,6 +74,7 @@ export default function App(){
 
 function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId:string;onLeave:()=>void}){
   const socketRef=useRef<Socket|null>(null);
+  const clockOffsetMs=useRef(0);
   const player=useVideoPlayer(null);
   const [mediaUrl,setMediaUrl]=useState("");
   const [mediaTitle,setMediaTitle]=useState("");
@@ -87,16 +88,19 @@ function PartyRoom({party,token,userId,onLeave}:{party:Party;token:string;userId
     if(!API_URL){setError("Set EXPO_PUBLIC_API_URL to your deployed HTTPS API.");return;}
     const socket=io(API_URL,{transports:["websocket"],auth:{token}});
     socketRef.current=socket;
-    socket.on("connect",()=>socket.emit("party:join",{partyId:party.id}));
+    const syncClock=()=>{const sentAt=Date.now();socket.emit("clock:ping",{clientTimeMs:sentAt},(reply:{serverTimeMs:number})=>{if(Number.isFinite(reply?.serverTimeMs)){const receivedAt=Date.now();clockOffsetMs.current=((sentAt+receivedAt)/2)-reply.serverTimeMs;}});};
+    socket.on("connect",()=>{socket.emit("party:join",{partyId:party.id});syncClock();});
+    const clockTimer=setInterval(syncClock,15000);
     socket.on("party:state",(state:{members:Member[]})=>setMembers(state.members));
     socket.on("chat:history",(history:ChatMessage[])=>setMessages(history.slice(-50)));
     socket.on("chat:message",(message:ChatMessage)=>setMessages(current=>[...current.slice(-49),message]));
     socket.on("media:source",(source:{url:string;title:string})=>{setMediaUrl(source.url);setMediaTitle(source.title);setPlayerError("");void player.replaceAsync(source.url).catch(()=>setPlayerError("This media URL could not be opened by the device player."));});
-    socket.on("playback:state",(state:PlaybackState)=>{setPlayback(state);const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-state.serverTimestampMs)*state.playbackRate:0))/1000;try{if(Math.abs(player.currentTime-target)>0.65)player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}catch{}});
+    socket.on("playback:state",(state:PlaybackState)=>{setPlayback(state);const target=(state.positionMs+(state.playing?Math.max(0,Date.now()-clockOffsetMs.current-state.serverTimestampMs)*state.playbackRate:0))/1000;try{if(Math.abs(player.currentTime-target)>0.65)player.currentTime=target;player.playbackRate=state.playbackRate;if(state.playing)player.play();else player.pause();}catch{}});
     socket.on("server:error",(event:{message:string})=>setError(event.message));
     socket.on("connect_error",()=>setError("Could not connect to the party server."));
-    return ()=>{socket.disconnect();socketRef.current=null;};
+    return ()=>{clearInterval(clockTimer);socket.disconnect();socketRef.current=null;};
   },[party.id,token,player]);
+  useEffect(()=>{if(!playback)return;const timer=setInterval(()=>{const elapsed=playback.playing?Math.max(0,Date.now()-clockOffsetMs.current-playback.serverTimestampMs)/1000:0;const target=playback.positionMs/1000+elapsed*playback.playbackRate;const drift=target-player.currentTime;try{if(Math.abs(drift)>1.25)player.currentTime=target;else if(playback.playing)player.playbackRate=Math.max(0.5,Math.min(2,playback.playbackRate+drift*0.025));else player.playbackRate=playback.playbackRate;}catch{}},2000);return()=>clearInterval(timer);},[playback,player]);
   function send(){const message=draft.trim();if(!message)return;socketRef.current?.emit("chat:send",{partyId:party.id,message});setDraft("");}
   function loadMedia(){const value=mediaUrl.trim();if(!/^https:\/\//i.test(value)){setPlayerError("Enter a public HTTPS MP4 or HLS (.m3u8) URL.");return;}socketRef.current?.emit("media:select",{partyId:party.id,url:value,title:mediaTitle||"Shared stream"});}
   function command(action:"PLAY"|"PAUSE"|"SEEK"|"SET_RATE",positionMs?:number,rate?:number){socketRef.current?.emit("playback:command",{partyId:party.id,action,positionMs:positionMs??Math.max(0,Math.floor(player.currentTime*1000)),playbackRate:rate??player.playbackRate});}
