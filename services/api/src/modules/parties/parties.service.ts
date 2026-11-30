@@ -72,6 +72,16 @@ export class PartiesService {
     if (party.hostId !== user.id) throw new ForbiddenException("Only the host can lock a party.");
     return this.prisma.party.update({ where: { id }, data: { locked }, include: partyInclude }).then(p => this.view(p));
   }
+  async setMedia(user: User, partyId: string, url: string, title: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Party not found.");
+    if (party.hostId !== user.id && !(await this.canControl(partyId, user.id))) throw new ForbiddenException("Only the host or an admin can select media.");
+    await this.prisma.party.update({ where: { id: partyId }, data: { mediaUrl: url, mediaTitle: title.slice(0, 120) } });
+    return { ok: true };
+  }
+  async mediaSource(partyId: string) {
+    return this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaUrl: true, mediaTitle: true } });
+  }
   async isMember(partyId: string, userId: string) {
     return (await this.prisma.partyMember.count({ where: { partyId, userId } })) > 0;
   }
