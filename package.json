@@ -17,5 +17,6 @@
   },
   "engines": {
     "node": ">=22.13.0"
-  }
+  },
+  "main": "apps/mobile/index.js"
 }
