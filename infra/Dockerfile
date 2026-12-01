@@ -21,4 +21,4 @@ COPY --from=build /app/services/api/dist ./services/api/dist
 COPY --from=build /app/services/api/prisma ./services/api/prisma
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 EXPOSE 3000
-CMD ["npm", "--workspace", "@watchusparty/api", "run", "start:prod"]
+CMD ["sh", "-c", "npm --workspace @watchusparty/api run db:migrate && npm --workspace @watchusparty/api run start:prod"]
