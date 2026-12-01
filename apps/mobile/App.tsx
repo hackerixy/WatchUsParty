@@ -149,7 +149,7 @@ export default function App(){
           <Pressable onPress={createParty} style={s.button}><Text style={s.buttonText}>Create party</Text></Pressable>
         </View>
         <View style={s.panel}><Text style={s.section}>Join a party</Text><TextInput value={invite} onChangeText={setInvite} placeholder="Party ID or private invite code" placeholderTextColor="#74798D" autoCapitalize="characters" style={s.input}/><Text style={s.note}>Paste the party ID or the invite code shared by the host.</Text><Pressable onPress={()=>joinParty(invite,invite)} style={s.button}><Text style={s.buttonText}>Join party</Text></Pressable></View>
-        <View style={s.row}><Text style={s.section}>Public parties</Text><Pressable onPress={refresh}><Text style={s.switch}>Refresh</Text></Pressable></View>
+        <View style={s.row}><Text style={s.section}>Public parties</Text><Pressable onPress={()=>refresh()}><Text style={s.switch}>Refresh</Text></Pressable></View>
         {parties.map(p=><View key={p.id} style={s.party}><View style={{flex:1}}><Text style={s.partyTitle}>{p.name}</Text><Text style={s.note}>{p.members.length}/4 members · {p.locked?"Locked":"Open"}</Text></View><Pressable onPress={()=>joinParty(p.id)}><Text style={s.switch}>Join →</Text></Pressable></View>)}
         {!parties.length&&<Text style={s.note}>No public parties yet.</Text>}
       </View>}
