@@ -7,7 +7,7 @@ import type { Socket } from "socket.io-client";
 import { VideoView, useVideoPlayer } from "expo-video";
 import type { AudioTrack, SubtitleTrack } from "expo-video";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "";
+const API_URL = process.env.EXPO_PUBLIC_API_URL || "https://watchusparty-api.onrender.com";
 type User={id:string;username:string};
 type Member={userId:string;username:string;role:string};
 type Party={id:string;name:string;visibility:"PUBLIC"|"PRIVATE";inviteCode?:string;locked:boolean;members:Member[]};
