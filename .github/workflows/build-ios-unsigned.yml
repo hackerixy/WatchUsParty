@@ -22,6 +22,8 @@ jobs:
     name: Archive and package unsigned iOS app
     runs-on: macos-26-intel
     timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: https://watchusparty-api.onrender.com
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
