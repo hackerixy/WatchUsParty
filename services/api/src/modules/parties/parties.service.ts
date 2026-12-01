@@ -1,5 +1,5 @@
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException, ConflictException } from "@nestjs/common";
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { Prisma, PartyVisibility } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 
@@ -9,6 +9,24 @@ const partyInclude = { members: { include: { user: { select: { id: true, usernam
 @Injectable()
 export class PartiesService {
   constructor(private readonly prisma: PrismaService) {}
+  private mediaKey() {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret.length < 32) throw new Error("JWT_SECRET must be configured to protect shared media URLs.");
+    return createHash("sha256").update(secret).digest();
+  }
+  private encryptMediaUrl(value: string) {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.mediaKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+    return "enc:v1:" + iv.toString("base64url") + ":" + cipher.getAuthTag().toString("base64url") + ":" + encrypted.toString("base64url");
+  }
+  private decryptMediaUrl(value: string) {
+    if (!value.startsWith("enc:v1:")) return value;
+    const [, , iv, tag, data] = value.split(":");
+    const decipher = createDecipheriv("aes-256-gcm", this.mediaKey(), Buffer.from(iv, "base64url"));
+    decipher.setAuthTag(Buffer.from(tag, "base64url"));
+    return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+  }
   private view(p: any) {
     return {
       id: p.id, name: p.name, visibility: p.visibility, inviteCode: p.visibility === "PRIVATE" ? p.inviteCode : undefined,
@@ -122,7 +140,7 @@ export class PartiesService {
     const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
     if (!party) throw new NotFoundException("Party not found.");
     if (party.hostId !== user.id && !(await this.canControl(partyId, user.id))) throw new ForbiddenException("Only the host or an admin can select media.");
-    await this.prisma.party.update({ where: { id: partyId }, data: { mediaKind: "REMOTE", mediaUrl: url, mediaTitle: title.slice(0, 120) } });
+    await this.prisma.party.update({ where: { id: partyId }, data: { mediaKind: "REMOTE", mediaUrl: this.encryptMediaUrl(url), mediaTitle: title.slice(0, 120) } });
     return { ok: true };
   }
   async setLocalMedia(user: User, partyId: string, title: string) {
@@ -133,7 +151,8 @@ export class PartiesService {
     return { ok: true };
   }
   async mediaSource(partyId: string) {
-    return this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaKind: true, mediaUrl: true, mediaTitle: true } });
+    const media = await this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaKind: true, mediaUrl: true, mediaTitle: true } });
+    return media ? { ...media, mediaUrl: media.mediaUrl ? this.decryptMediaUrl(media.mediaUrl) : null } : null;
   }
   async isMember(partyId: string, userId: string) {
     return (await this.prisma.partyMember.count({ where: { partyId, userId } })) > 0;
