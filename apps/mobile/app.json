@@ -26,6 +26,12 @@
       "bundleIdentifier": "com.hackerixy.watchusparty",
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsArbitraryLoadsInMedia": true
+        }
       }
     },
     "android": {
