@@ -18,6 +18,7 @@ COPY services/api/package.json services/api/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 RUN npm install --omit=dev
 COPY --from=build /app/services/api/dist ./services/api/dist
+COPY --from=build /app/services/api/prisma ./services/api/prisma
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 EXPOSE 3000
 CMD ["npm", "--workspace", "@watchusparty/api", "run", "start:prod"]
