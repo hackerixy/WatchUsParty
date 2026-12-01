@@ -88,7 +88,7 @@ jobs:
           echo "Packaged an unsigned iOS device app. It is not directly installable until signed."
 
       - name: Upload unsigned IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: WatchUsParty-unsigned-iOS-${{ github.run_number }}
           path: ${{ runner.temp }}/WatchUsParty-unsigned.ipa
