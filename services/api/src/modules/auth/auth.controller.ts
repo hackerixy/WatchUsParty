@@ -1,12 +1,14 @@
 import { Body, Controller, Headers, Post, Get, Delete, Param } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
-import { BlockUserDto, LoginDto, RegisterDto } from "../../common/dto/request.dto";
+import { BlockUserDto, GuestSessionDto, LoginDto, RegisterDto } from "../../common/dto/request.dto";
 
 @Controller("auth")
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
   @Get("me") async me(@Headers("authorization") header: string) { return { user: await this.auth.authenticate(header) }; }
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post("guest") guest(@Body() body: GuestSessionDto) { return this.auth.createGuest(body); }
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post("register") register(@Body() body: RegisterDto) { return this.auth.register(body); }
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
