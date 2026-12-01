@@ -53,6 +53,50 @@ export class AuthService {
     if (actual.length !== stored.length || !timingSafeEqual(actual, stored)) throw new UnauthorizedException("Invalid username or password.");
     return this.issue({ id: user.id, username: user.username });
   }
+  async createGuest(input: { username?: string; guestKey?: string }) {
+    const username = input.username?.trim().toLowerCase();
+    const guestKey = input.guestKey?.trim();
+    if (!username || !/^[a-z0-9_]{3,20}$/.test(username)) {
+      throw new BadRequestException("Choose a username with 3–20 letters, numbers or underscores.");
+    }
+    if (!guestKey || guestKey.length < 24 || guestKey.length > 128) {
+      throw new BadRequestException("A valid temporary session key is required.");
+    }
+    const now = new Date();
+    const leaseExpiredAt = new Date(now.getTime() - 2 * 60 * 1000);
+
+    // Expired guests are temporary: remove them and their stale room memberships.
+    await this.prisma.user.deleteMany({
+      where: { isGuest: true, guestLastSeenAt: { lt: leaseExpiredAt } },
+    });
+
+    const existingKey = await this.prisma.user.findUnique({ where: { guestKey }, select: { id: true, username: true } });
+    if (existingKey) {
+      if (existingKey.username !== username) throw new ConflictException("This temporary session is already using another username.");
+      await this.prisma.user.update({ where: { id: existingKey.id }, data: { guestLastSeenAt: now } });
+      return this.issue(existingKey);
+    }
+
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          username,
+          passwordHash: "GUEST:" + randomBytes(32).toString("hex"),
+          acceptedTermsAt: now,
+          isGuest: true,
+          guestKey,
+          guestLastSeenAt: now,
+        },
+        select: { id: true, username: true },
+      });
+      return this.issue(user);
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+        throw new ConflictException("That username is currently in use. Try another one.");
+      }
+      throw error;
+    }
+  }
   async authenticate(header?: string): Promise<AuthUser> {
     try {
       if (!header?.startsWith("Bearer ")) throw new Error();
@@ -63,9 +107,16 @@ export class AuthService {
       if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) throw new Error();
       const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString()) as { sub: string; username: string; jti: string; exp: number };
       if (!payload.sub || !payload.jti || payload.exp < Date.now() / 1000) throw new Error();
-      const session = await this.prisma.session.findUnique({ where: { id: payload.jti }, include: { user: { select: { id: true, username: true } } } });
+      const session = await this.prisma.session.findUnique({ where: { id: payload.jti }, include: { user: { select: { id: true, username: true, isGuest: true, guestLastSeenAt: true } } } });
       if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now() || session.userId !== payload.sub) throw new Error();
-      return session.user;
+      if (session.user.isGuest) {
+        const lastSeen = session.user.guestLastSeenAt?.getTime() ?? 0;
+        if (Date.now() - lastSeen > 2 * 60 * 1000) throw new Error();
+        if (Date.now() - lastSeen > 30_000) {
+          await this.prisma.user.update({ where: { id: session.user.id }, data: { guestLastSeenAt: new Date() } });
+        }
+      }
+      return { id: session.user.id, username: session.user.username };
     } catch {
       throw new UnauthorizedException("A valid active bearer token is required.");
     }
@@ -92,6 +143,7 @@ export class AuthService {
     const token = header!.slice(7);
     const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()) as { jti: string };
     await this.prisma.session.updateMany({ where: { id: payload.jti, userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.prisma.user.deleteMany({ where: { id: user.id, isGuest: true } });
     return { ok: true };
   }
 }
