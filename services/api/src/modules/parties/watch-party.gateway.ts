@@ -98,8 +98,7 @@ export class WatchPartyGateway implements OnGatewayConnection {
     }
     try {
       const url = new URL(body.url);
-      const credentialParams = [...url.searchParams.keys()].some(key => /^(token|auth|key|password|username|api_key|secret)$/i.test(key));
-      if (url.protocol !== "https:" || url.username || url.password || !url.hostname || isBlockedMediaHost(url.hostname) || credentialParams) throw new Error();
+      if (!["https:","http:"].includes(url.protocol) || url.username || url.password || !url.hostname || isBlockedMediaHost(url.hostname)) throw new Error();
       const title = (body.title ?? "Shared stream").slice(0, 120);
       await this.parties.setMedia(user, body.partyId, url.toString(), title);
       await this.resetPlayback(body.partyId, user.id);
