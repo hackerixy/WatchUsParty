@@ -36,3 +36,8 @@ export class BanMemberDto extends ModerateMemberDto {
 export class SetMemberRoleDto extends ModerateMemberDto {
   @IsIn(["ADMIN", "MEMBER"]) role!: "ADMIN" | "MEMBER";
 }
+
+export class GuestSessionDto {
+  @IsString() @Matches(/^[a-zA-Z0-9_]{3,20}$/) username!: string;
+  @IsString() @Length(24, 128) guestKey!: string;
+}
