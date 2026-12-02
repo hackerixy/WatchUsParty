@@ -40,7 +40,7 @@ export class PartiesService {
     const visibility = input.visibility === "PUBLIC" ? PartyVisibility.PUBLIC : PartyVisibility.PRIVATE;
     const inviteCode = visibility === "PRIVATE" ? randomBytes(5).toString("hex").toUpperCase() : null;
     const party = await this.prisma.party.create({
-      data: { name, visibility, inviteCode, hostId: user.id, members: { create: { userId: user.id, role: "HOST" } } },
+      data: { name, visibility, inviteCode, hostId: user.id, lastActivityAt: new Date(), members: { create: { userId: user.id, role: "HOST" } } },
       include: partyInclude,
     });
     return this.view(party);
@@ -53,6 +53,21 @@ export class PartiesService {
       take: 50,
     });
     return parties.map(p => this.view(p));
+  }
+  async listMine(user: User) {
+    const parties = await this.prisma.party.findMany({
+      where: { OR: [{ hostId: user.id }, { members: { some: { userId: user.id } } }] },
+      include: partyInclude,
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return parties.map(p => this.view(p));
+  }
+  async cleanupEmptyParties() {
+    const cutoff = new Date(Date.now() - 5 * 60_000);
+    return this.prisma.party.deleteMany({
+      where: { lastActivityAt: { lt: cutoff }, members: { none: {} } },
+    });
   }
   async join(user: User, idOrCode: string, code?: string) {
     const id = idOrCode.trim();
@@ -74,9 +89,13 @@ export class PartiesService {
           throw new ForbiddenException("A valid invite code is required.");
         }
         if (p.locked && p.hostId !== user.id) throw new ForbiddenException("This party is locked.");
-        if (p.members.some(m => m.userId === user.id)) return this.view(p);
+        if (p.members.some(m => m.userId === user.id)) {
+          await tx.party.update({ where: { id: p.id }, data: { lastActivityAt: new Date() } });
+          return this.view(p);
+        }
         if (p.members.length >= 4) throw new ConflictException("Party is full (maximum 4 people).");
         await tx.partyMember.create({ data: { partyId: p.id, userId: user.id, role: "MEMBER" } });
+        await tx.party.update({ where: { id: p.id }, data: { lastActivityAt: new Date() } });
         const updated = await tx.party.findUniqueOrThrow({ where: { id: p.id }, include: partyInclude });
         return this.view(updated);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -90,8 +109,8 @@ export class PartiesService {
   async leave(user: User, id: string) {
     const party = await this.prisma.party.findUnique({ where: { id }, select: { id: true, hostId: true } });
     if (!party) throw new NotFoundException("Party not found.");
-    if (party.hostId === user.id) await this.prisma.party.delete({ where: { id } });
-    else await this.prisma.partyMember.deleteMany({ where: { partyId: id, userId: user.id } });
+    await this.prisma.partyMember.deleteMany({ where: { partyId: id, userId: user.id } });
+    await this.prisma.party.update({ where: { id }, data: { lastActivityAt: new Date() } });
     return { ok: true };
   }
   async setLock(user: User, id: string, locked: boolean) {
