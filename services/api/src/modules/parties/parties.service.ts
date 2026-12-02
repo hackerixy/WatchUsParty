@@ -112,7 +112,9 @@ export class PartiesService {
   async leave(user: User, id: string) {
     const party = await this.prisma.party.findUnique({ where: { id }, select: { id: true, hostId: true } });
     if (!party) throw new NotFoundException("Party not found.");
-    await this.prisma.partyMember.deleteMany({ where: { partyId: id, userId: user.id } });
+    // Keep the host's membership record when they leave the screen so host-only
+    // actions (including reactions) remain authorized and they can rejoin later.
+    if (party.hostId !== user.id) await this.prisma.partyMember.deleteMany({ where: { partyId: id, userId: user.id } });
     await this.prisma.party.update({ where: { id }, data: { lastActivityAt: new Date() } });
     return { ok: true };
   }
@@ -177,6 +179,8 @@ export class PartiesService {
     return media ? { ...media, mediaUrl: media.mediaUrl ? this.decryptMediaUrl(media.mediaUrl) : null } : null;
   }
   async isMember(partyId: string, userId: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (party?.hostId === userId) return true;
     return (await this.prisma.partyMember.count({ where: { partyId, userId } })) > 0;
   }
   async members(partyId: string) {
@@ -184,6 +188,8 @@ export class PartiesService {
       .then(rows => rows.map(m => ({ userId: m.userId, username: m.user.username, role: m.role, joinedAt: m.joinedAt.toISOString() })));
   }
   async canControl(partyId: string, userId: string) {
-    return (await this.prisma.partyMember.count({ where: { partyId, userId, role: { in: ["HOST", "ADMIN"] } } })) > 0;
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (party?.hostId === userId) return true;
+    return (await this.prisma.partyMember.count({ where: { partyId, userId, role: "ADMIN" } })) > 0;
   }
 }
