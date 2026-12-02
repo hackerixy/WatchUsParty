@@ -63,10 +63,13 @@ export class PartiesService {
     });
     return parties.map(p => this.view(p));
   }
-  async cleanupEmptyParties() {
+  async touchActivity(partyId: string) {
+    await this.prisma.party.updateMany({ where: { id: partyId }, data: { lastActivityAt: new Date() } });
+  }
+  async cleanupEmptyParties(activePartyIds: string[] = []) {
     const cutoff = new Date(Date.now() - 5 * 60_000);
     return this.prisma.party.deleteMany({
-      where: { lastActivityAt: { lt: cutoff }, members: { none: {} } },
+      where: { lastActivityAt: { lt: cutoff }, id: { notIn: activePartyIds } },
     });
   }
   async join(user: User, idOrCode: string, code?: string) {
