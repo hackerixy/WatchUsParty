@@ -1,4 +1,5 @@
 import { ConnectedSocket, MessageBody, OnGatewayConnection, SubscribeMessage, WebSocketGateway, WebSocketServer } from "@nestjs/websockets";
+import { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import type { Server, Socket } from "socket.io";
@@ -21,7 +22,13 @@ function isBlockedMediaHost(hostname: string) {
 }
 type Playback = { partyId: string; revision: number; action: "PLAY" | "PAUSE" | "SEEK" | "SET_RATE"; mediaId: string; positionMs: number; playing: boolean; playbackRate: number; serverTimestampMs: number; changedBy: string };
 @WebSocketGateway({ cors: { origin: process.env.CORS_ORIGIN?.split(",") ?? ["http://localhost:8081"] } })
-export class WatchPartyGateway implements OnGatewayConnection {
+export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
+  private cleanupTimer?: ReturnType<typeof setInterval>;
+  onModuleInit() {
+    this.cleanupTimer = setInterval(() => { void this.parties.cleanupEmptyParties().catch(() => undefined); }, 30_000);
+    this.cleanupTimer.unref?.();
+  }
+  onModuleDestroy() { if (this.cleanupTimer) clearInterval(this.cleanupTimer); }
   @WebSocketServer() server!: Server;
   constructor(private readonly auth: AuthService, private readonly parties: PartiesService, private readonly prisma: PrismaService) {}
   async handleConnection(client: Socket) {
