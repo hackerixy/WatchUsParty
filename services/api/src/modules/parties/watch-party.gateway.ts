@@ -59,6 +59,11 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
       return undefined;
     }
   }
+  private async broadcastPresence(partyId: string) {
+    const sockets = await this.server.in(partyId).fetchSockets();
+    const activeCount = new Set(sockets.map(socket => (socket.data as SocketData).user?.id).filter((id): id is string => !!id)).size;
+    this.server.to(partyId).emit("party:state", { partyId, members: await this.parties.members(partyId), activeCount });
+  }
   private allowEvent(client: Socket, event: string, limit: number, windowMs: number) {
     const data = client.data as SocketData;
     const now = Date.now();
@@ -79,7 +84,7 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
       return { ok: false };
     }
     await client.join(partyId);
-    client.emit("party:state", { partyId, members: await this.parties.members(partyId) });
+    await this.broadcastPresence(partyId);
     const state = await this.prisma.playbackState.findUnique({ where: { partyId } });
     if (state) client.emit("playback:state", this.toPlayback(state));
     const media = await this.parties.mediaSource(partyId);
@@ -236,10 +241,11 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
   async reaction(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; emoji: string }) {
     const user = await this.currentUser(client);
     const allowed = ["❤️", "😂", "🔥", "👏", "😮", "🎉"];
-    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.isMember(body.partyId, user.id))) {
-      client.emit("server:error", { code: "FORBIDDEN", message: "Join the party before reacting." });
+    if (!user || !body?.partyId || !(await this.parties.isMember(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "You are not a member of this party." });
       return { ok: false };
     }
+    if (!client.rooms.has(body.partyId)) { await client.join(body.partyId); await this.broadcastPresence(body.partyId); }
     if (!this.allowEvent(client, "reaction:send", 8, 10_000) || !allowed.includes(body.emoji)) {
       client.emit("server:error", { code: "INVALID_REACTION", message: "Reaction is invalid or being sent too quickly." });
       return { ok: false };
@@ -250,10 +256,11 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
   @SubscribeMessage("chat:send")
   async chat(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; message: string }) {
     const user = await this.currentUser(client);
-    if (!user || !body?.partyId || !client.rooms.has(body.partyId) || !(await this.parties.isMember(body.partyId, user.id))) {
-      client.emit("server:error", { code: "FORBIDDEN", message: "Join the party before sending chat." });
+    if (!user || !body?.partyId || !(await this.parties.isMember(body.partyId, user.id))) {
+      client.emit("server:error", { code: "FORBIDDEN", message: "You are not a member of this party." });
       return { ok: false };
     }
+    if (!client.rooms.has(body.partyId)) { await client.join(body.partyId); await this.broadcastPresence(body.partyId); }
     if (!this.allowEvent(client, "chat:send", 6, 10_000)) { client.emit("server:error", { code: "RATE_LIMITED", message: "Slow down before sending another message." }); return { ok: false }; }
     const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!message || message.length > 500) {
