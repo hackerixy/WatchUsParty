@@ -25,7 +25,10 @@ type Playback = { partyId: string; revision: number; action: "PLAY" | "PAUSE" | 
 export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
   private cleanupTimer?: ReturnType<typeof setInterval>;
   onModuleInit() {
-    this.cleanupTimer = setInterval(() => { void this.parties.cleanupEmptyParties().catch(() => undefined); }, 30_000);
+    this.cleanupTimer = setInterval(() => {
+      const activeRooms = [...this.server.sockets.adapter.rooms.keys()].filter(room => !this.server.sockets.sockets.has(room));
+      void this.parties.cleanupEmptyParties(activeRooms).catch(() => undefined);
+    }, 30_000);
     this.cleanupTimer.unref?.();
   }
   onModuleDestroy() { if (this.cleanupTimer) clearInterval(this.cleanupTimer); }
@@ -38,6 +41,9 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
     try {
       (client.data as SocketData).user = await this.auth.authenticate(header);
       const authTimer = setInterval(() => { void this.currentUser(client); }, 30_000);
+      client.on("disconnecting", () => {
+        for (const room of client.rooms) if (room !== client.id) void this.parties.touchActivity(room).catch(() => undefined);
+      });
       client.once("disconnect", () => clearInterval(authTimer));
     } catch { client.disconnect(true); }
   }
