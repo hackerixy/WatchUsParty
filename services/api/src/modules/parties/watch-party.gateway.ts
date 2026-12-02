@@ -111,6 +111,17 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
   private toPlayback(state: { partyId: string; revision: number; action: string; mediaId: string; positionMs: bigint; playing: boolean; playbackRate: number; serverTimestampMs: bigint; changedBy: string }): Playback {
     return { ...state, action: state.action as Playback["action"], positionMs: Number(state.positionMs), serverTimestampMs: Number(state.serverTimestampMs) };
   }
+  @SubscribeMessage("media:failed")
+  async mediaFailed(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; message?: string }) {
+    const user = await this.currentUser(client);
+    if (!user || !body?.partyId || !(await this.parties.isMember(body.partyId, user.id))) return { ok: false };
+    if (!this.allowEvent(client, "media:failed", 3, 60_000)) return { ok: false };
+    const members = await this.parties.members(body.partyId);
+    const recipients = members.filter(member => member.role === "HOST" || member.role === "ADMIN");
+    const payload = { userId: user.id, username: user.username, message: typeof body.message === "string" ? body.message.slice(0, 180) : "This participant cannot play the selected video on this device." };
+    for (const recipient of recipients) this.server.to(body.partyId).emit("media:failed", payload);
+    return { ok: true };
+  }
   @SubscribeMessage("media:select")
   async selectMedia(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId: string; url: string; title?: string }) {
     const user = await this.currentUser(client);
