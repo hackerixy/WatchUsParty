@@ -41,10 +41,15 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
     try {
       (client.data as SocketData).user = await this.auth.authenticate(header);
       const authTimer = setInterval(() => { void this.currentUser(client); }, 30_000);
+      let joinedRooms: string[] = [];
       client.on("disconnecting", () => {
-        for (const room of client.rooms) if (room !== client.id) void this.parties.touchActivity(room).catch(() => undefined);
+        joinedRooms = [...client.rooms].filter(room => room !== client.id);
+        for (const room of joinedRooms) void this.parties.touchActivity(room).catch(() => undefined);
       });
-      client.once("disconnect", () => clearInterval(authTimer));
+      client.once("disconnect", () => {
+        clearInterval(authTimer);
+        for (const room of joinedRooms) setTimeout(() => { void this.broadcastPresence(room).catch(() => undefined); }, 150);
+      });
     } catch { client.disconnect(true); }
   }
   private async currentUser(client: Socket): Promise<User | undefined> {
