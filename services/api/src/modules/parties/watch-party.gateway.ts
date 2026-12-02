@@ -117,9 +117,10 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
     if (!user || !body?.partyId || !(await this.parties.isMember(body.partyId, user.id))) return { ok: false };
     if (!this.allowEvent(client, "media:failed", 3, 60_000)) return { ok: false };
     const members = await this.parties.members(body.partyId);
-    const recipients = members.filter(member => member.role === "HOST" || member.role === "ADMIN");
+    const recipients = new Set(members.filter(member => member.role === "HOST" || member.role === "ADMIN").map(member => member.userId));
     const payload = { userId: user.id, username: user.username, message: typeof body.message === "string" ? body.message.slice(0, 180) : "This participant cannot play the selected video on this device." };
-    for (const recipient of recipients) this.server.to(body.partyId).emit("media:failed", payload);
+    const sockets = await this.server.in(body.partyId).fetchSockets();
+    for (const socket of sockets) if (recipients.has((socket.data as SocketData).user?.id ?? "")) socket.emit("media:failed", payload);
     return { ok: true };
   }
   @SubscribeMessage("media:select")
