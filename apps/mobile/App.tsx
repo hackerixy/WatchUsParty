@@ -19,7 +19,29 @@ export default function App(){
  const [tab,setTab]=useState<Tab>("Home"),[parties,setParties]=useState<Party[]>([]),[search,setSearch]=useState(""),[partyName,setPartyName]=useState("Movie night"),[visibility,setVisibility]=useState<"PRIVATE"|"PUBLIC">("PRIVATE"),[invite,setInvite]=useState(""),[active,setActive]=useState<Party|null>(null);
  const [playlistUrl,setPlaylistUrl]=useState(""),[channels,setChannels]=useState<Channel[]>([]),[playlistBusy,setPlaylistBusy]=useState(false),[deepLink,setDeepLink]=useState<string|null>(null);
  const {width}=useWindowDimensions();const pageWidth=Math.min(width-36,720);
- async function api(path:string,method="GET",body?:unknown,auth:string|null=token):Promise<any>{const r=await fetch(API+path,{method,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({message:"Unexpected server response"}));if(!r.ok)throw new Error(Array.isArray(d.message)?d.message.join(", "):d.message||"Request failed");return d}
+ async function api(path:string,method="GET",body?:unknown,auth:string|null=token):Promise<any>{
+  const init:RequestInit={method,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})};
+  let response:Response|undefined,raw="";
+  for(let attempt=0;attempt<6;attempt++){
+    try{
+      response=await fetch(API+path,init);
+      raw=await response.text();
+      if(response.status!==502&&response.status!==503&&response.status!==504)break;
+    }catch(e){
+      if(attempt===5)throw new Error("Cannot reach WatchPTV right now. Check your connection and try again.");
+    }
+    if(attempt<5)await new Promise(resolve=>setTimeout(resolve,Math.min(8000,1500*Math.pow(1.6,attempt))));
+  }
+  if(!response)throw new Error("WatchPTV did not respond. Please try again.");
+  let data:any;
+  try{data=raw?JSON.parse(raw):{}}catch{
+    const status=response.status;
+    if(status===502||status===503||status===504)throw new Error("WatchPTV's server is temporarily unavailable. It may be starting up; wait a moment and try again.");
+    throw new Error("The server returned an invalid response (HTTP "+status+"). Please try again later.");
+  }
+  if(!response.ok)throw new Error(Array.isArray(data.message)?data.message.join(", "):data.message||("Request failed (HTTP "+response.status+")."));
+  return data;
+}
  async function refresh(auth:string|null=token){try{setParties(await api("/parties/public","GET",undefined,auth))}catch(e){setError(e instanceof Error?e.message:"Could not load public rooms.")}}
  const makeKey=()=>Date.now().toString(36)+Array.from({length:40},()=>Math.floor(Math.random()*36).toString(36)).join("");
  async function guest(v:string,key?:string){const clean=v.trim().toLowerCase();if(!/^[a-z0-9_]{3,20}$/.test(clean)){setError("Use 3–20 letters, numbers or underscores.");return}setBusy(true);setError("");const stable=key||makeKey();try{const r=await api("/auth/guest","POST",{username:clean,guestKey:stable},null);await Promise.all([SecureStore.setItemAsync("watchptv.token",r.accessToken),SecureStore.setItemAsync("watchptv.guestKey",stable),SecureStore.setItemAsync("watchptv.username",clean)]);setToken(r.accessToken);setUser(r.user);setUsername(clean);setGuestKey(stable);setPhase("app");await refresh(r.accessToken)}catch(e){setError(e instanceof Error?e.message:"Guest sign-in failed.")}finally{setBusy(false)}}
