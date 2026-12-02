@@ -1,0 +1,2 @@
+ALTER TABLE "Party" ADD COLUMN "lastActivityAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+UPDATE "Party" SET "lastActivityAt" = "createdAt";
