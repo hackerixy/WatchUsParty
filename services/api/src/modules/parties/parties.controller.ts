@@ -8,6 +8,9 @@ import { CreatePartyDto, JoinPartyDto, LockPartyDto, ReportUserDto } from "../..
 export class PartiesController {
   constructor(private readonly auth: AuthService, private readonly parties: PartiesService) {}
   @Get("public") list() { return this.parties.list(); }
+  @Get("mine") async listMine(@Headers("authorization") header: string) {
+    return this.parties.listMine(await this.auth.authenticate(header));
+  }
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post() async create(@Headers("authorization") header: string, @Body() body: CreatePartyDto) {
     return this.parties.create(await this.auth.authenticate(header), body);
