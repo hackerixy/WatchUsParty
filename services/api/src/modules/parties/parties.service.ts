@@ -94,7 +94,7 @@ export class PartiesService {
           return this.view(p);
         }
         if (p.members.length >= 4) throw new ConflictException("Party is full (maximum 4 people).");
-        await tx.partyMember.create({ data: { partyId: p.id, userId: user.id, role: "MEMBER" } });
+        await tx.partyMember.create({ data: { partyId: p.id, userId: user.id, role: p.hostId === user.id ? "HOST" : "MEMBER" } });
         await tx.party.update({ where: { id: p.id }, data: { lastActivityAt: new Date() } });
         const updated = await tx.party.findUniqueOrThrow({ where: { id: p.id }, include: partyInclude });
         return this.view(updated);
