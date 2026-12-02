@@ -60,6 +60,7 @@ model Party {
   mediaUrl    String?
   mediaTitle  String?
   createdAt   DateTime       @default(now())
+  lastActivityAt DateTime    @default(now())
   members     PartyMember[]
   messages    ChatMessage[]
   playback    PlaybackState?
