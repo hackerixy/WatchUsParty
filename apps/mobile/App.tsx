@@ -151,7 +151,7 @@ function PartyRoom({party,token,userId,onLeave,onShare}:{party:Party;token:strin
     {!!playerError&&<Text style={s.error}>{playerError}</Text>}
     {!!channels.length&&<><Heading title={"Channels · "+visible.length}/><Field value={search} onChangeText={setSearch} placeholder="Search channels or categories…"/>{visible.slice(0,250).map((ch,i)=><Pressable key={ch.url+i} style={s.channelRow} onPress={()=>selectChannel(ch)}><View style={{flex:1}}><Text style={s.channelTitle} numberOfLines={1}>{ch.title}</Text><Text style={s.hint}>{(ch as any).group||"Uncategorized"}</Text></View><Text style={s.action}>Play →</Text></Pressable>)}</>}
    </ScrollView>
-  </View></View></Modal>
+  </View></KeyboardAvoidingView></Modal>
  </View>;
 }
 function formatTime(v:number){if(!Number.isFinite(v)||v<0)return "0:00";const n=Math.floor(v);return Math.floor(n/60)+":"+String(n%60).padStart(2,"0")}
