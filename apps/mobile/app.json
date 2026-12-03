@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "WatchUsParty",
-    "slug": "watchusparty",
-    "scheme": "watchusparty",
-    "version": "0.2.0",
+    "name": "WatchYouParty",
+    "slug": "watchyoup",
+    "scheme": "watchptv",
+    "version": "1.0.0",
     "orientation": "default",
     "plugins": [
       [
@@ -20,10 +20,10 @@
         }
       ]
     ],
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.hackerixy.watchusparty",
+      "bundleIdentifier": "com.hackerixy.watchyoup",
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -35,7 +35,7 @@
       }
     },
     "android": {
-      "package": "com.hackerixy.watchusparty"
+      "package": "com.hackerixy.watchyoup"
     }
   }
 }
