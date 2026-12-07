@@ -289,4 +289,63 @@ export class WatchPartyGateway implements OnGatewayConnection, OnModuleInit, OnM
     this.server.to(body.partyId).emit("chat:message", event);
     return { ok: true, id: saved.id };
   }
+
+  @SubscribeMessage("rtc:offer")
+  async relayOffer(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string; sdp?: string }) {
+    const user = await this.currentUser(client);
+    const partyId = body?.partyId;
+    if (!user || !partyId || !client.rooms.has(partyId) || !(await this.parties.isHost(partyId, user.id))) {
+      client.emit("server:error", { code: "RTC_FORBIDDEN", message: "Only the host can start a gameplay stream." });
+      return { ok: false };
+    }
+    if (!this.allowEvent(client, "rtc:offer", 4, 10_000) || typeof body.sdp !== "string" || body.sdp.length > 300_000) {
+      client.emit("server:error", { code: "RTC_INVALID_OFFER", message: "The WebRTC offer is invalid or rate limited." });
+      return { ok: false };
+    }
+    client.to(partyId).emit("rtc:offer", { partyId, sdp: body.sdp, from: client.id });
+    return { ok: true };
+  }
+
+  @SubscribeMessage("rtc:answer")
+  async relayAnswer(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string; sdp?: string }) {
+    const user = await this.currentUser(client);
+    const partyId = body?.partyId;
+    if (!user || !partyId || !client.rooms.has(partyId) || await this.parties.isHost(partyId, user.id) || !(await this.parties.isMember(partyId, user.id))) {
+      client.emit("server:error", { code: "RTC_FORBIDDEN", message: "Only a joined viewer can answer the host." });
+      return { ok: false };
+    }
+    if (!this.allowEvent(client, "rtc:answer", 4, 10_000) || typeof body.sdp !== "string" || body.sdp.length > 300_000) {
+      client.emit("server:error", { code: "RTC_INVALID_ANSWER", message: "The WebRTC answer is invalid or rate limited." });
+      return { ok: false };
+    }
+    client.to(partyId).emit("rtc:answer", { partyId, sdp: body.sdp, from: client.id });
+    return { ok: true };
+  }
+
+  @SubscribeMessage("rtc:ice")
+  async relayICE(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string; candidate?: { candidate?: string; sdpMid?: string; sdpMLineIndex?: number } }) {
+    const user = await this.currentUser(client);
+    const partyId = body?.partyId;
+    const candidate = body?.candidate;
+    if (!user || !partyId || !client.rooms.has(partyId) || !(await this.parties.isMember(partyId, user.id))) {
+      client.emit("server:error", { code: "RTC_FORBIDDEN", message: "Join this room before exchanging ICE candidates." });
+      return { ok: false };
+    }
+    if (!this.allowEvent(client, "rtc:ice", 40, 10_000) || typeof candidate?.candidate !== "string" || candidate.candidate.length > 4_096) {
+      client.emit("server:error", { code: "RTC_INVALID_ICE", message: "The ICE candidate is invalid or rate limited." });
+      return { ok: false };
+    }
+    client.to(partyId).emit("rtc:ice", { partyId, candidate, from: client.id });
+    return { ok: true };
+  }
+
+  @SubscribeMessage("rtc:hangup")
+  async relayHangup(@ConnectedSocket() client: Socket, @MessageBody() body: { partyId?: string }) {
+    const user = await this.currentUser(client);
+    const partyId = body?.partyId;
+    if (!user || !partyId || !client.rooms.has(partyId) || !(await this.parties.isMember(partyId, user.id))) return { ok: false };
+    client.to(partyId).emit("rtc:hangup", { partyId, from: client.id });
+    return { ok: true };
+  }
+
 }
