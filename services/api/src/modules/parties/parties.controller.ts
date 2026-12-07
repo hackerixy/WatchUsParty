@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Delete } from "@nestjs/common";
+import { Body, Controller, Get, Headers, Param, Post, Delete, Query } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "../auth/auth.service";
 import { PartiesService } from "./parties.service";
@@ -23,6 +23,35 @@ export class PartiesController {
   @Post(":id/report") async report(@Headers("authorization") header: string, @Param("id") id: string, @Body() body: ReportUserDto) {
     return this.parties.report(await this.auth.authenticate(header), id, body.reportedUserId, body.reason);
   }
+
+  @Get(":id/chat")
+  async chatHistory(@Headers("authorization") header: string, @Param("id") id: string) {
+    return this.parties.chatHistory(await this.auth.authenticate(header), id);
+  }
+
+  @Throttle({ default: { limit: 6, ttl: 10_000 } })
+  @Post(":id/chat")
+  async sendChat(@Headers("authorization") header: string, @Param("id") id: string, @Body() body: { message?: string }) {
+    return this.parties.sendChatMessage(await this.auth.authenticate(header), id, body?.message ?? "");
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 1_000 } })
+  @Post(":id/frame")
+  async publishFrame(@Headers("authorization") header: string, @Param("id") id: string, @Body() body: { jpegBase64?: string; sequence?: number }) {
+    return this.parties.publishLiveFrame(await this.auth.authenticate(header), id, body?.jpegBase64 ?? "", Number(body?.sequence));
+  }
+
+  @Get(":id/frame")
+  async readFrame(@Headers("authorization") header: string, @Param("id") id: string, @Query("after") after?: string) {
+    const parsed = after === undefined ? -1 : Number(after);
+    return this.parties.readLiveFrame(await this.auth.authenticate(header), id, Number.isSafeInteger(parsed) ? parsed : -1);
+  }
+
+  @Delete(":id/frame")
+  async stopFrame(@Headers("authorization") header: string, @Param("id") id: string) {
+    return this.parties.stopLiveFrame(await this.auth.authenticate(header), id);
+  }
+
   @Delete(":id/leave") async leave(@Headers("authorization") header: string, @Param("id") id: string) {
     return this.parties.leave(await this.auth.authenticate(header), id);
   }

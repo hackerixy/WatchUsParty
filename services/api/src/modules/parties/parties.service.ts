@@ -174,6 +174,80 @@ export class PartiesService {
     await this.prisma.party.update({ where: { id: partyId }, data: { mediaKind: "LOCAL", mediaUrl: null, mediaTitle: title.slice(0, 120) } });
     return { ok: true };
   }
+
+  private liveFrames = new Map<string, { jpegBase64: string; sequence: number; updatedAt: number; hostId: string }>();
+  private frameRate = new Map<string, number>();
+
+  async publishLiveFrame(user: User, partyId: string, jpegBase64: string, sequence: number) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Watch room not found.");
+    if (party.hostId !== user.id) throw new ForbiddenException("Only the room host can broadcast gameplay.");
+    if (typeof jpegBase64 !== "string" || jpegBase64.length < 16 || jpegBase64.length > 110_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(jpegBase64)) {
+      throw new BadRequestException("Gameplay frame is invalid or too large.");
+    }
+    const bytes = Buffer.from(jpegBase64, "base64");
+    if (bytes.length > 82_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+      throw new BadRequestException("Only a compressed JPEG gameplay frame up to 82 KB is accepted.");
+    }
+    if (!Number.isSafeInteger(sequence) || sequence < 0) throw new BadRequestException("Frame sequence is invalid.");
+    const now = Date.now();
+    const previous = this.frameRate.get(partyId) ?? 0;
+    if (now - previous < 110) return { ok: true, skipped: true };
+    this.frameRate.set(partyId, now);
+    for (const [id, frame] of this.liveFrames) {
+      if (now - frame.updatedAt > 30_000) {
+        this.liveFrames.delete(id);
+        this.frameRate.delete(id);
+      }
+    }
+    this.liveFrames.set(partyId, { jpegBase64, sequence, updatedAt: now, hostId: user.id });
+    return { ok: true, sequence };
+  }
+
+  async readLiveFrame(user: User, partyId: string, after = -1) {
+    if (!(await this.isMember(partyId, user.id))) throw new ForbiddenException("Join this watch room to view its stream.");
+    const frame = this.liveFrames.get(partyId);
+    if (!frame || Date.now() - frame.updatedAt > 8_000 || frame.sequence <= after) {
+      return { sequence: after, jpegBase64: null, updatedAt: null };
+    }
+    return { sequence: frame.sequence, jpegBase64: frame.jpegBase64, updatedAt: frame.updatedAt };
+  }
+
+  async stopLiveFrame(user: User, partyId: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    if (!party) throw new NotFoundException("Watch room not found.");
+    if (party.hostId !== user.id) throw new ForbiddenException("Only the room host can stop the gameplay broadcast.");
+    this.liveFrames.delete(partyId);
+    this.frameRate.delete(partyId);
+    return { ok: true };
+  }
+
+  async chatHistory(user: User, partyId: string) {
+    if (!(await this.isMember(partyId, user.id))) throw new ForbiddenException("Join this watch room to view its chat.");
+    const rows = await this.prisma.chatMessage.findMany({
+      where: { partyId }, include: { user: { select: { username: true } } },
+      orderBy: { createdAt: "desc" }, take: 50,
+    });
+    return rows.reverse().map(row => ({
+      id: row.id, partyId, userId: row.userId, username: row.user.username,
+      message: row.message, createdAt: row.createdAt.toISOString(),
+    }));
+  }
+
+  async sendChatMessage(user: User, partyId: string, input: string) {
+    if (!(await this.isMember(partyId, user.id))) throw new ForbiddenException("Join this watch room before sending chat.");
+    const message = typeof input === "string" ? input.trim() : "";
+    if (!message || message.length > 500) throw new BadRequestException("Chat messages must contain 1–500 characters.");
+    const saved = await this.prisma.chatMessage.create({
+      data: { partyId, userId: user.id, message },
+      include: { user: { select: { username: true } } },
+    });
+    return {
+      id: saved.id, partyId, userId: saved.userId, username: saved.user.username,
+      message: saved.message, createdAt: saved.createdAt.toISOString(),
+    };
+  }
+
   async mediaSource(partyId: string) {
     const media = await this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaKind: true, mediaUrl: true, mediaTitle: true } });
     return media ? { ...media, mediaUrl: media.mediaUrl ? this.decryptMediaUrl(media.mediaUrl) : null } : null;
