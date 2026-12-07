@@ -182,12 +182,12 @@ export class PartiesService {
     const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
     if (!party) throw new NotFoundException("Watch room not found.");
     if (party.hostId !== user.id) throw new ForbiddenException("Only the room host can broadcast gameplay.");
-    if (typeof jpegBase64 !== "string" || jpegBase64.length < 16 || jpegBase64.length > 110_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(jpegBase64)) {
+    if (typeof jpegBase64 !== "string" || jpegBase64.length < 16 || jpegBase64.length > 94_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(jpegBase64)) {
       throw new BadRequestException("Gameplay frame is invalid or too large.");
     }
     const bytes = Buffer.from(jpegBase64, "base64");
-    if (bytes.length > 82_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-      throw new BadRequestException("Only a compressed JPEG gameplay frame up to 82 KB is accepted.");
+    if (bytes.length > 70_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+      throw new BadRequestException("Only a compressed JPEG gameplay frame up to 70 KB is accepted.");
     }
     if (!Number.isSafeInteger(sequence) || sequence < 0) throw new BadRequestException("Frame sequence is invalid.");
     const now = Date.now();
