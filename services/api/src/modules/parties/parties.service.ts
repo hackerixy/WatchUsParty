@@ -252,6 +252,10 @@ export class PartiesService {
     const media = await this.prisma.party.findUnique({ where: { id: partyId }, select: { mediaKind: true, mediaUrl: true, mediaTitle: true } });
     return media ? { ...media, mediaUrl: media.mediaUrl ? this.decryptMediaUrl(media.mediaUrl) : null } : null;
   }
+  async isHost(partyId: string, userId: string) {
+    const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
+    return party?.hostId === userId;
+  }
   async isMember(partyId: string, userId: string) {
     const party = await this.prisma.party.findUnique({ where: { id: partyId }, select: { hostId: true } });
     if (party?.hostId === userId) return true;
